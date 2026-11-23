@@ -44,7 +44,7 @@ export const TetrisCrosshair = memo(({ board, month, people, active }: Props) =>
       const name = names.get(Number(lane.dataset.brushEmployee)), rect = lane.getBoundingClientRect();
       if (!name || !rect.width) return hide();
       const day = Math.min(count, Math.max(1, Math.floor((p.x - rect.left) / rect.width * count) + 1));
-      mark(headers[day - 1] ?? null, lane.previousElementSibling?.matches('.tl-who') ? lane.previousElementSibling : null);
+      mark(headers[day - 1] ?? null, lane.parentElement?.querySelector('.tl-who') ?? null);
       const coordinate = `${day}|${name}`;
       if (coordinate !== lastCoordinate) {
         dateLabel.current!.textContent = fmtDate(new Date(month.getFullYear(), month.getMonth(), day));

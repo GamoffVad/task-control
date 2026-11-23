@@ -605,6 +605,42 @@ describe('API', () => {
     expect((await call('/api/state', { token: worker })).json.data!.chatReads!.map((r) => r.employeeId)).toEqual([3]);
   });
 
+  it('хранит просмотры отдельных сообщений и отдаёт их только автору', async () => {
+    const boss = await login('user@example.com');
+    const worker = await login('sidorov@example.com');
+    const sent = await call('/api/action', { method: 'POST', token: boss, body: { action: { type: 'sendMessage', text: 'Просмотр конкретного сообщения' } } });
+    const message = sent.json.data!.messages.find((m) => m.text === 'Просмотр конкретного сообщения')!;
+    expect(sent.json.data!.chatViewers![message.id]).toEqual([]);
+    await call('/api/action', { method: 'POST', token: worker, body: { action: { type: 'markChatRead' } } });
+    expect((await call('/api/state', { token: boss })).json.data!.chatViewers![message.id]).toEqual([]);
+    const view = { type: 'markMessagesViewed', ids: [message.id, message.id, 'несуществующее'], employeeId: 7 };
+    await call('/api/action', { method: 'POST', token: worker, body: { action: view } });
+    await call('/api/action', { method: 'POST', token: worker, body: { action: view } });
+    const author = (await call('/api/state', { token: boss })).json.data!;
+    expect(author.chatViewers![message.id]).toEqual([3]);
+    expect(author.messageViews).toEqual([]);
+    const reader = (await call('/api/state', { token: worker })).json.data!;
+    expect(reader.chatViewers![message.id]).toBeUndefined();
+    expect(reader.messageViews).toEqual([{ messageId: message.id, employeeId: 3 }]);
+    expect((await repo.read())!.messageViews).toEqual([{ messageId: message.id, employeeId: 3 }]);
+    await call('/api/action', { method: 'POST', token: boss, body: { action: { type: 'deleteMessage', id: message.id } } });
+    expect((await repo.read())!.messageViews).toEqual([]);
+  });
+
+  it('передаёт список просмотревших только автору сообщения, не раскрывая чужие отметки времени', async () => {
+    const boss = await login('user@example.com');
+    const worker = await login('sidorov@example.com');
+    const sent = await call('/api/action', { method: 'POST', token: boss, body: { action: { type: 'sendMessage', text: 'Проверка просмотров' } } });
+    const message = sent.json.data!.messages.find((m) => m.text === 'Проверка просмотров')!;
+    expect(sent.json.data!.chatViewers![message.id]).toEqual([]);
+    await call('/api/action', { method: 'POST', token: worker, body: { action: { type: 'markMessagesViewed', ids: [message.id] } } });
+    const authorData = (await call('/api/state', { token: boss })).json.data!;
+    expect(authorData.chatViewers![message.id]).toEqual([3]);
+    expect(authorData.chatReads!.map((r) => r.employeeId)).toEqual([1]);
+    const otherData = (await call('/api/state', { token: worker })).json.data!;
+    expect(otherData.chatViewers![message.id]).toBeUndefined();
+  });
+
   it('пустая база получает справочники без тестовых данных; войти можно администратором по умолчанию', async () => {
     repo = createMemoryRepo();
     const admin = await login('user@example.com');

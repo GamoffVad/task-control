@@ -58,15 +58,17 @@ export const Control = () => {
   const [columns, setColumns] = useState<DeadlineBucket[]>(ALL_COLUMNS);
   // По умолчанию доска показывает задачи в работе; исполненные добавляются отметкой в фильтре и видны бледными.
   const [done, setDone] = useState<DoneKey[]>(['open']);
+  const [hideUnplanned, setHideUnplanned] = useState(false);
   const now = new Date();
   const clashes = useClashes();
   // Сводка над доской считается по всем задачам сотрудника, независимо от фильтров.
   const all = useMemo(() => bucketize(state.tasks, employee), [state.tasks, employee]);
   const shown = useMemo(() => {
     const catSet = new Set(cats);
-    const tasks = state.tasks.filter((t) => catSet.has((t.category ?? 'none') as CatKey) && (t.done ? done.includes('done') : done.includes('open')));
+    const planIds = new Set(state.planRows.map((row) => row.id));
+    const tasks = state.tasks.filter((t) => (!hideUnplanned || (!!t.rowId && planIds.has(t.rowId))) && catSet.has((t.category ?? 'none') as CatKey) && (t.done ? done.includes('done') : done.includes('open')));
     return bucketize(tasks, employee, new Date(), { includeDone: true });
-  }, [state.tasks, employee, cats, done]);
+  }, [state.tasks, state.planRows, employee, cats, done, hideUnplanned]);
   const open = Object.values(all).reduce((s, l) => s + l.length, 0);
   const visible = COLUMNS.filter((c) => columns.includes(c.key));
 
@@ -76,6 +78,7 @@ export const Control = () => {
       `категории: ${cats.length === allCats.length ? 'все' : catOptions.filter((o) => cats.includes(o.value)).map((o) => o.label.toLowerCase()).join(', ')}`,
       `сроки: ${columns.length === ALL_COLUMNS.length ? 'все' : visible.map((c) => c.title.toLowerCase()).join(', ')}`,
       `исполнение: ${done.length === 2 ? 'исполненные и в работе' : done.includes('done') ? 'исполненные' : 'в работе'}`,
+      hideUnplanned ? 'задачи вне плана скрыты' : 'задачи вне плана включены',
     ];
     const html = controlWordHtml(visible.map((c) => ({ key: c.key, title: c.title, tasks: shown[c.key] })), state.planRows, parts.join('; '), now);
     saveFile(`kontrol-${toDateKey(now)}.doc`, html, 'application/msword');
@@ -117,6 +120,9 @@ export const Control = () => {
         </FilterCard>
         <FilterCard label="Исполнение">
           <MultiSelect<DoneKey> label="Исполнение" allLabel="исполненные и в работе" options={DONE_OPTIONS} value={done} onChange={setDone} />
+        </FilterCard>
+        <FilterCard label="Планирование">
+          <label><input type="checkbox" checked={hideUnplanned} onChange={(event) => setHideUnplanned(event.target.checked)} /> Скрыть задачи вне плана</label>
         </FilterCard>
         <FilterCard label="В работе">
           <div className="num" style={{ fontSize: 15, fontWeight: 700, minHeight: 34, display: 'flex', alignItems: 'center' }}>{open}</div>

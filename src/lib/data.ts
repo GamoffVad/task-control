@@ -27,6 +27,19 @@ export const sortUsersByPosition = (users: ManagedUser[], dictionaries: Dictiona
   return [...users].sort((a, b) => (positions.get(a.position) ?? Number.MAX_SAFE_INTEGER) - (positions.get(b.position) ?? Number.MAX_SAFE_INTEGER) || a.employeeId - b.employeeId);
 };
 
+/** Тот же порядок групп и должностей, что в графике «Тетрис». */
+export const employeesByUnitAndPosition = (units: Unit[], dictionaries: DictionaryEntry[]): Employee[] => {
+  const groupOf = new Map(department.groups.flatMap((group) => group.employeeIds.map((id) => [id, group.id] as const)));
+  const positions = new Map(dictionaries.filter((d) => d.dictionary === 'position').map((d) => [d.title, d.order ?? Number.MAX_SAFE_INTEGER]));
+  const buckets = department.groups.map((group, index) => {
+    const members = employees.filter((employee) => groupOf.get(employee.id) === group.id);
+    const highest = Math.min(Number.MAX_SAFE_INTEGER, ...members.map((employee) => positions.get(employee.position) ?? Number.MAX_SAFE_INTEGER));
+    return { index, members, highest, order: units.find((unit) => unit.id === group.id)?.order ?? Number.MAX_SAFE_INTEGER };
+  }).filter((bucket) => bucket.members.length);
+  buckets.sort((a, b) => a.order - b.order || a.highest - b.highest || a.index - b.index);
+  return [...buckets.flatMap((bucket) => bucket.members), ...employees.filter((employee) => !groupOf.has(employee.id))];
+};
+
 export const syncStaff = (users: ManagedUser[], units: Unit[], dictionaries: DictionaryEntry[] = []) => {
   const key = JSON.stringify([users.map((u) => [u.employeeId, u.fullName, u.position, u.role, u.active, u.hidden, unitOf(u)]), units, dictionaries.filter((d) => d.dictionary === 'position')]);
   if (key === staffKey) return;

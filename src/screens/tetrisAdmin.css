@@ -1,0 +1,12 @@
+/* Дополнительные показатели видны только в административном режиме. */
+.tl.tl-admin { --metrics: 470px; grid-template-columns: var(--name) var(--metrics) repeat(var(--days), minmax(var(--day), 1fr)); min-width: calc(var(--name) + var(--metrics) + var(--days) * var(--day)); }
+.tl-admin .tl-lane { grid-column: 3 / -1; }
+.tl-admin .tl-metrics-head, .tl-admin .tl-metrics, .tl-admin .tl-metrics-foot { grid-column: 2; display: grid; grid-template-columns: repeat(6, 1fr) 1.4fr; min-width: 0; }
+.tl-metrics-head { position: sticky; top: 0; z-index: 3; background: var(--paper); border-bottom: 1px solid var(--accent); align-items: end; }
+.tl-metrics-head span { text-align: center; font-size: 10px; line-height: 1.15; color: var(--ink-3); padding: 4px 1px; border-right: 1px solid var(--grid-line-soft); }
+.tl-metrics { border-bottom: 1px solid var(--grid-line); align-items: stretch; }
+.tl-metrics > span { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-family: var(--font-mono); border-right: 1px solid var(--grid-line-soft); }
+.tl-metrics.tl-group-start { position: relative; }
+.tl-metrics-foot { position: sticky; bottom: 0; z-index: 3; background: var(--paper); border-top: 1px solid var(--accent); }
+.tl-senior b { color: var(--accent); font-weight: 800; }
+.tl-vacation-marker { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; }

@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="Контроль задач — уведомления" Manufacturer="Контроль задач" Version="1.0.4" UpgradeCode="DE59B06F-5DF6-45C8-81A8-78A98ED0F0A8" Scope="perUser" Language="1049">
+  <Package Name="Контроль задач — уведомления" Manufacturer="Контроль задач" Version="1.0.5" UpgradeCode="DE59B06F-5DF6-45C8-81A8-78A98ED0F0A8" Scope="perUser" Language="1049">
     <WixVariable Id="WixUIBannerBmp" Value="$(var.ArtDir)\installer-banner.bmp" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.ArtDir)\installer-dialog.bmp" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.ArtDir)\license.rtf" />

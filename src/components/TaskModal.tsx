@@ -3,7 +3,7 @@ import { employees, shortName } from '../lib/data';
 import { useCategorySelectOptions } from '../lib/categories';
 import { fmtNum, fromInputDateTime, toDateKey, toInputDateTime } from '../lib/dates';
 import { baseScore, MAX_SCORE, MIN_SCORE, validateTask, type TaskDraft, type TaskErrors } from '../lib/logic';
-import { absenceAccess, taskAccess } from '../lib/permissions';
+import { absenceAccess, isManager, taskAccess } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import { useScopeEmployees } from '../lib/useScope';
 import { fmtSpan, taskAbsenceConflicts } from '../lib/absences';
@@ -13,7 +13,7 @@ import { selectTaskTrip, tripLinksError } from '../lib/taskTrips';
 import { absenceType } from '../lib/data';
 import type { Absence, Category, User } from '../lib/types';
 import { EditorContext, type OpenArgs } from './taskEditor';
-import { Checkbox, DateTimeField, Dialog, Select, TextArea, TextInput } from '../kit';
+import { Checkbox, DateField, Dialog, Select, TextArea, TextInput } from '../kit';
 import { Icon } from './Icons';
 import { AssigneePicker } from './AssigneePicker';
 import { AbsenceModal } from './AbsenceModal';
@@ -23,6 +23,11 @@ const emptyDraft = (user: User | null, defaults: Partial<TaskDraft> = {}): TaskD
   const start = new Date();
   start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0);
   const end = new Date(start.getTime() + 3600_000);
+  // В новой форме время начала и окончания относится к одной дате.
+  if (toDateKey(start) !== toDateKey(end)) {
+    start.setHours(24, 0, 0, 0);
+    end.setTime(start.getTime() + 3600_000);
+  }
   const draft: TaskDraft = {
     title: '',
     rowId: null,
@@ -75,6 +80,7 @@ const TaskModal = ({ task, defaults, context, onClose }: OpenArgs & { onClose: (
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const isNew = !task;
   const readOnly = !access.plan && !access.execution;
+  const canMarkDone = !!draft.local || draft.assigneeIds.length <= 1 || isManager(user);
   const rowOptions = [
     { value: '', label: 'Вне плана' },
     ...state.planRows.map((r) => ({
@@ -85,23 +91,22 @@ const TaskModal = ({ task, defaults, context, onClose }: OpenArgs & { onClose: (
 
   const set = <K extends keyof TaskDraft>(key: K, value: TaskDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
-  const setDate = (key: 'start' | 'end', value: string) => {
-    const d = fromInputDateTime(value);
-    if (!d) return;
+  const setSchedule = (date: string, startTime: string, endTime: string) => {
+    const start = fromInputDateTime(`${date}T${startTime}`);
+    const end = fromInputDateTime(`${date}T${endTime}`);
+    if (!start || !end) return;
     setDraft((prev) => {
-      const next = { ...prev, [key]: d.toISOString() };
-      // Перенос начала сдвигает окончание, сохраняя длительность.
-      if (key === 'start') {
-        const dur = new Date(prev.end).getTime() - new Date(prev.start).getTime();
-        next.end = new Date(d.getTime() + Math.max(dur, 0)).toISOString();
-      }
+      const next = { ...prev, start: start.toISOString(), end: end.toISOString() };
       // Ошибка по срокам показывается сразу, а не только при сохранении.
-      setErrors((errs) => ({ ...errs, end: new Date(next.end) < new Date(next.start) ? 'Окончание раньше начала: исправьте дату или время.' : undefined }));
+      setErrors((errs) => ({ ...errs, end: end < start ? 'Окончание раньше начала: исправьте время.' : undefined }));
       return next;
     });
   };
 
-  const setResult = (value: string) => setDraft((d) => ({ ...d, result: value, done: value.trim() || d.local ? d.done : false }));
+  const setResult = (value: string) => setDraft((d) => ({ ...d, result: value, done: value.trim() || d.local || !canMarkDone ? d.done : false }));
+  const scheduleDate = toDateKey(new Date(draft.end));
+  const startTime = toInputDateTime(new Date(draft.start)).slice(11);
+  const endTime = toInputDateTime(new Date(draft.end)).slice(11);
 
   const base = baseScore(draft.rowId, state.planRows);
   const effectiveScore = draft.score ?? base;
@@ -184,7 +189,9 @@ const TaskModal = ({ task, defaults, context, onClose }: OpenArgs & { onClose: (
               <Icon.Lock size={14} />
               {readOnly
                 ? 'Задача назначена другому сотруднику: доступен только просмотр.'
-                : 'Содержание и сроки задачи определяет руководитель. Вы можете указать документ, результат и отметить исполнение.'}
+                : canMarkDone
+                  ? 'Содержание и сроки задачи определяет руководитель. Вы можете указать документ, результат и отметить исполнение.'
+                  : 'Содержание и сроки задачи определяет руководитель. Вы можете указать документ и результат; исполнение отмечает руководитель.'}
             </p>
           )}
 
@@ -214,22 +221,21 @@ const TaskModal = ({ task, defaults, context, onClose }: OpenArgs & { onClose: (
                 {errors.title && <span className="field-error" id="task-title-error">{errors.title}</span>}
               </div>
 
-              <div className="field-row">
+              <div className="field-row task-schedule">
                 <label className="field">
-                  <span className="caps">Начало</span>
-                  <DateTimeField value={toInputDateTime(new Date(draft.start))} onChange={(v) => setDate('start', v)} readOnly={!access.plan} step={15} />
+                  <span className="caps">Дата выполнения (срок)</span>
+                  <DateField value={scheduleDate} onChange={(v) => setSchedule(v, startTime, endTime)} readOnly={!access.plan} />
                 </label>
                 <label className="field">
-                  <span className="caps">Окончание (срок)</span>
-    <DateTimeField
-                    value={toInputDateTime(new Date(draft.end))}
-                    onChange={(v) => setDate('end', v)}
-                    invalid={!!errors.end}
-                    readOnly={!access.plan}
-                    step={15}
-                  />
+                  <span className="caps">Время начала</span>
+                  <TextInput type="time" value={startTime} onChange={(e) => setSchedule(scheduleDate, e.target.value, endTime)} readOnly={!access.plan} />
+                </label>
+                <label className="field">
+                  <span className="caps">Время окончания</span>
+                  <TextInput type="time" value={endTime} onChange={(e) => setSchedule(scheduleDate, startTime, e.target.value)} invalid={!!errors.end} readOnly={!access.plan} />
                 </label>
               </div>
+              {toDateKey(new Date(draft.start)) !== scheduleDate && <span className="field-hint">У этой задачи начало было назначено на другую дату. При изменении срока или времени оно будет перенесено на дату выполнения.</span>}
               {errors.end && <span className="field-error">{errors.end}</span>}
               {!draft.local && <TaskTripsField draft={draft} absences={allTrips} enabled={tripMode} readOnly={!access.plan} error={tripError}
                 onEnabled={(enabled) => { setTripMode(enabled); setTripError(undefined); if (!enabled) { set('tripAbsenceIds', []); setPendingTrips([]); } }}
@@ -308,8 +314,8 @@ const TaskModal = ({ task, defaults, context, onClose }: OpenArgs & { onClose: (
                     readOnly={!access.execution}
                   />
                 </div>
-                <Checkbox tone="ok" checked={draft.done} disabled={!access.execution || (!draft.local && !draft.result.trim())} onChange={(v) => set('done', v)}>
-                  {draft.local || draft.result.trim() ? (draft.done ? 'Исполнено' : 'Отметить как исполненное') : 'Отметка доступна после описания результата'}
+                <Checkbox tone="ok" checked={draft.done} disabled={!access.execution || !canMarkDone || (!draft.local && !draft.result.trim())} onChange={(v) => set('done', v)}>
+                  {!canMarkDone ? 'При наличии соисполнителей исполнение отмечает руководитель' : draft.local || draft.result.trim() ? (draft.done ? 'Исполнено' : 'Отметить как исполненное') : 'Отметка доступна после описания результата'}
                 </Checkbox>
                 {errors.done && <span className="field-error">{errors.done}</span>}
                 {/* Баллы видит и меняет только руководитель; исполнитель видит свои баллы в карточке сотрудника. */}

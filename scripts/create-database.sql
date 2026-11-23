@@ -414,6 +414,20 @@ GO
 if col_length('dbo.tc_chat_reads', 'read_at') is null alter table dbo.tc_chat_reads add [read_at] datetimeoffset(3) not null constraint df_tc_chat_reads_read_at default sysdatetimeoffset()
 GO
 
+if object_id(N'dbo.tc_presence', N'U') is null create table dbo.tc_presence (
+    [employee_id] int not null primary key,
+    [seen_at] datetimeoffset(3) not null constraint df_tc_presence_seen_at default sysdatetimeoffset())
+GO
+
+if col_length('dbo.tc_presence', 'seen_at') is null alter table dbo.tc_presence add [seen_at] datetimeoffset(3) not null constraint df_tc_presence_seen_at default sysdatetimeoffset()
+GO
+
+if object_id(N'dbo.tc_message_views', N'U') is null create table dbo.tc_message_views (
+    [message_id] nvarchar(64) not null,
+    [employee_id] int not null,
+    constraint pk_tc_message_views primary key ([message_id], [employee_id]))
+GO
+
 if object_id(N'dbo.tc_notices', N'U') is null create table dbo.tc_notices (
     [id] nvarchar(64) not null primary key,
     [at] datetimeoffset(3) not null constraint df_tc_notices_at default sysdatetimeoffset(),

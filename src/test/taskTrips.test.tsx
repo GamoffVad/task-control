@@ -162,8 +162,8 @@ describe('формы задачи и командировки', () => {
     expect(screen.getByText('Срок приходится на отсутствие исполнителя.')).toBeInTheDocument();
     const region = screen.getByRole('region', { name: 'Связь с командировками' });
     expect(within(region).getByRole('checkbox')).toBeChecked();
-    fireEvent.change(screen.getByLabelText(/^Окончание/), { target: { value: '16.11.2026 11:00' } });
-    fireEvent.blur(screen.getByLabelText(/^Окончание/));
+    fireEvent.change(screen.getByLabelText('Дата выполнения (срок)'), { target: { value: '16.11.2026' } });
+    fireEvent.blur(screen.getByLabelText('Дата выполнения (срок)'));
     expect(screen.getByText(/Период задачи выходит за пределы/)).toBeInTheDocument();
   });
   it('создание поездки остаётся черновиком до сохранения задачи и отменяется вместе с ней', () => {

@@ -28,7 +28,7 @@ describe('события уведомлений', () => {
 
   it('задачи: назначение, перенос срока, исполнение', () => {
     const s0 = seed(BOSS);
-    const s1 = reducer(s0, { type: 'saveTask', draft: { title: 'Проверить стенд', rowId: '1.1', category: null, assigneeIds: [1, 3], start: '2026-09-18T07:00:00.000Z', end: '2026-09-18T15:00:00.000Z', docName: '', docNumber: '', result: '', done: false, score: null }, now: NOW });
+    const s1 = reducer(s0, { type: 'saveTask', draft: { title: 'Проверить стенд', rowId: '1.1', category: null, assigneeIds: [3], start: '2026-09-18T07:00:00.000Z', end: '2026-09-18T15:00:00.000Z', docName: '', docNumber: '', result: '', done: false, score: null }, now: NOW });
     const created = detectEvents(toData(s0), toData(s1), BOSS);
     expect(created).toEqual([expect.objectContaining({ to: [3], title: 'Новая задача', url: '/control' })]);
     // Время в тексте — московское, независимо от часового пояса сервера.
@@ -44,6 +44,16 @@ describe('события уведомлений', () => {
     expect(done).toEqual([expect.objectContaining({ title: 'Задача исполнена · Сидоров Д.Е.' })]);
     expect(done[0].to).toContain(1);
     expect(done[0].to).not.toContain(3);
+  });
+
+  it('исполнитель не отправляет уведомление об исполнении общей задачи', () => {
+    const s0 = seed(BOSS);
+    const s1 = reducer(s0, { type: 'saveTask', draft: { title: 'Общая задача', rowId: '1.1', category: null, assigneeIds: [1, 3], start: '2026-09-18T07:00:00.000Z', end: '2026-09-18T15:00:00.000Z', docName: '', docNumber: '', result: '', done: false, score: null }, now: NOW });
+    const task = s1.tasks.find((t) => t.title === 'Общая задача')!;
+    const before = { ...s1, user: SIDOROV };
+    const after = reducer(before, { type: 'saveTask', draft: { ...task, result: 'Результат', done: true }, now: NOW });
+    expect(after.tasks.find((t) => t.id === task.id)!.done).toBe(false);
+    expect(detectEvents(toData(before), toData(after), SIDOROV)).toEqual([]);
   });
 
   it('заявка на отсутствие — руководителям, решение — сотруднику', () => {

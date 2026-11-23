@@ -111,6 +111,7 @@ input[type='search']::-webkit-search-cancel-button, input[type='search']::-webki
 /* Окно задачи в две колонки: слева содержание и сроки, справа исполнители и исполнение. */
 .task-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 26px; }
 .task-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.task-schedule { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 900px) {
   .task-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
   .task-col + .task-col { border-left: 1px dashed var(--dash); padding-left: 26px; }

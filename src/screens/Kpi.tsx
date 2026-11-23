@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { PeriodPicker } from '../components/ui';
 import { FilterCard, PageHeader } from '../kit';
-import { department, employees, employeeById, shortName } from '../lib/data';
+import { department, employeesByUnitAndPosition, employeeById, shortName } from '../lib/data';
 import { fmtDate, fmtDayMonth, fmtNum, PERIOD_LABELS, periodStart, plural, points } from '../lib/dates';
 import { entriesInPeriod, kpiByDirection, kpiByEmployee, reportWeek, summarize, type ScoringContext } from '../lib/logic';
 import { useStore } from '../lib/store';
@@ -26,7 +26,7 @@ export const Kpi = () => {
   const scope = useScope();
   // Начальник отделения видит показатели своего подразделения: баллы остальных ему не показываются (в отчётах их строки скрыты).
   const rows = useMemo(() => kpiByEmployee(state.reports, period, now, ctx).filter((r) => inScope(scope, r.employeeId)), [state.reports, period, now, ctx, scope]);
-  const positionOrder = new Map(employees.map((employee, index) => [employee.id, index]));
+  const positionOrder = new Map(employeesByUnitAndPosition(state.units, state.dictionaries).map((employee, index) => [employee.id, index]));
   const displayRows = [...rows].sort((a, b) => (positionOrder.get(a.employeeId) ?? Infinity) - (positionOrder.get(b.employeeId) ?? Infinity));
   const directions = useMemo(() => (state.scoring.byDirection ? kpiByDirection(state.reports, period, now, ctx).filter((d) => scope === null || department.groups.find((g) => g.id === d.id)?.employeeIds.some((id) => scope.has(id))) : []), [state.reports, period, now, ctx, state.scoring.byDirection, scope]);
   // Итоги считаются по правилам оценки: исключённые сотрудники в них не входят.

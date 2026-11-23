@@ -63,7 +63,10 @@ describe('свободные интервалы новых задач', () => {
 const initial = (): AppState => ({ ...createSeed(NOW), tasks: [], absences: [], user: { email: 'sidorov@example.com', employeeId: 3, role: 'executor' }, periodSettings: { planning: { startDay: 1, endDay: 5 }, reporting: { startDay: 1, endDay: 5 } } });
 const openPlanning = (state = initial()) => render(<StoreProvider initial={state}><MemoryRouter initialEntries={['/planning']}><AppRoutes /></MemoryRouter></StoreProvider>);
 const add = () => fireEvent.click(screen.getByRole('button', { name: /^Добавить задачу — 3\.6 .*Сидоров/ }));
-const dates = () => [...screen.getByRole('dialog').querySelectorAll<HTMLInputElement>('.datefield input')];
+const schedule = () => {
+  const dialog = within(screen.getByRole('dialog'));
+  return ['Дата выполнения (срок)', 'Время начала', 'Время окончания'].map((label) => (dialog.getByLabelText(label) as HTMLInputElement).value);
+};
 const save = (title: string) => {
   fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Название'), { target: { value: title } });
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Сохранить' }));
@@ -75,15 +78,15 @@ describe('подстановка интервалов из матрицы', () =
 
   it('новые задачи одного исполнителя идут по очереди, отмена не занимает интервал, а шаг запоминается', () => {
     openPlanning();
-    add(); expect(dates().map(input => input.value)).toEqual(['14.09.2026 09:00', '14.09.2026 10:00']);
+    add(); expect(schedule()).toEqual(['14.09.2026', '09:00', '10:00']);
     save('Первая задача');
-    add(); expect(dates().map(input => input.value)).toEqual(['14.09.2026 10:00', '14.09.2026 11:00']);
+    add(); expect(schedule()).toEqual(['14.09.2026', '10:00', '11:00']);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Отмена' }));
-    add(); expect(dates()[0].value).toBe('14.09.2026 10:00');
+    add(); expect(schedule()).toEqual(['14.09.2026', '10:00', '11:00']);
     save('Вторая задача');
     fireEvent.click(screen.getByRole('button', { name: /^Шаг новых задач:/ }));
     fireEvent.click(screen.getByRole('option', { name: '30 мин' }));
-    add(); expect(dates().map(input => input.value)).toEqual(['14.09.2026 11:00', '14.09.2026 11:30']);
+    add(); expect(schedule()).toEqual(['14.09.2026', '11:00', '11:30']);
     save('Третья задача');
     const state = loadState();
     cleanup(); openPlanning(state);
@@ -93,14 +96,16 @@ describe('подстановка интервалов из матрицы', () =
   it('сохраняет указанные вручную даты; редактирование старой задачи не запускает подбор заново', () => {
     const state = initial(); state.user = { email: 'user@example.com', employeeId: 1, role: 'administrator' };
     openPlanning(state); add();
-    fireEvent.change(dates()[0], { target: { value: '15.09.2026 16:15' } });
-    fireEvent.change(dates()[1], { target: { value: '15.09.2026 18:00' } });
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Дата выполнения (срок)'), { target: { value: '15.09.2026' } });
+    fireEvent.change(dialog.getByLabelText('Время начала'), { target: { value: '16:15' } });
+    fireEvent.change(dialog.getByLabelText('Время окончания'), { target: { value: '18:00' } });
     save('Вручную');
     const before = loadState().tasks[0];
     expect(before.start).toBe(date(15, 16, 15).toISOString());
     expect(before.end).toBe(date(15, 18).toISOString());
     fireEvent.click(screen.getByRole('button', { name: /^Вручную/ }));
-    expect(dates().map(input => input.value)).toEqual(['15.09.2026 16:15', '15.09.2026 18:00']);
+    expect(schedule()).toEqual(['15.09.2026', '16:15', '18:00']);
     save('Переименована');
     expect(loadState().tasks[0]).toEqual({ ...before, title: 'Переименована' });
   });

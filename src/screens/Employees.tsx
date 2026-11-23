@@ -5,7 +5,7 @@ import { Pagination, usePagination } from '../components/Pagination';
 import { useTaskEditor } from '../components/taskEditor';
 import { PeriodPicker } from '../components/ui';
 import { FilterCard } from '../kit';
-import { department, employees, employeeById, fullName, initials, shortName } from '../lib/data';
+import { department, employeesByUnitAndPosition, employeeById, fullName, initials, shortName } from '../lib/data';
 import { fmtDate, fmtNum, PERIOD_LABELS, plural } from '../lib/dates';
 import { employeeScoreContext, entriesInPeriod, isOverdue } from '../lib/logic';
 import { isManager } from '../lib/permissions';
@@ -18,7 +18,7 @@ import type { Period } from '../lib/types';
 
 export const Employees = () => {
   const { id } = useParams();
-  const { state } = useStore();
+  const { state, onlineEmployeeIds } = useStore();
   const scope = useScope();
   const selected = id ? Number(id) : null;
 
@@ -55,13 +55,13 @@ export const Employees = () => {
       <aside className="panel employee-directory" aria-label="Структура подразделения">
         <span className="caps">{department.name}</span>
         <div className="tree-group">
-          {employees.filter((e) => inScope(scope, e.id)).map((e) => {
+          {employeesByUnitAndPosition(state.units, state.dictionaries).filter((e) => inScope(scope, e.id)).map((e) => {
             const eid = e.id;
             const c = counts.get(eid);
             const group = department.groups.find((g) => g.employeeIds.includes(eid));
             return (
               <Link key={eid} to={`/employees/${eid}`} className={`tree-row${eid === selected ? ' active' : ''}`} aria-current={eid === selected ? 'page' : undefined}>
-                <span className="avatar">{initials(eid)}</span>
+                <span className={`avatar${onlineEmployeeIds?.includes(eid) ? ' avatar--online' : ''}`} title={onlineEmployeeIds?.includes(eid) ? 'В сети' : undefined}>{initials(eid)}</span>
                 <span className="grow">
                   {shortName(eid)}
                   {(() => { const a = absenceInPeriod(state.absences, eid, new Date(), new Date()); return a && <AbsentTag absence={a} from={new Date()} dot focusable={false} />; })()}
@@ -97,7 +97,7 @@ export const Employees = () => {
 };
 
 const EmployeeCard = ({ id }: { id: number }) => {
-  const { state } = useStore();
+  const { state, onlineEmployeeIds } = useStore();
   const { openTask } = useTaskEditor();
   const [period, setPeriod] = useState<Period>('all');
   const [tab, setTab] = useState<'tasks' | 'events'>('tasks');
@@ -114,6 +114,11 @@ const EmployeeCard = ({ id }: { id: number }) => {
   const done = useMemo(() => periodEntries.filter((entry) => entry.assigneeId === id).sort((a, b) => b.doneAt.localeCompare(a.doneAt)), [periodEntries, id]);
   const plannedPages = usePagination(open);
   const donePages = usePagination(done);
+  // Заметки остаются личными: показываем их только владельцу и не включаем в показатели.
+  const notes = useMemo(() => id === state.user?.employeeId
+    ? state.tasks.filter((task) => task.local && task.assigneeIds.length === 1 && task.assigneeIds[0] === id).sort((a, b) => Number(a.done) - Number(b.done) || a.end.localeCompare(b.end))
+    : [], [state.tasks, state.user?.employeeId, id]);
+  const notePages = usePagination(notes);
   const departmentSize = useMemo(() => new Set([...department.groups.flatMap((item) => item.employeeIds), ...state.users.map((account) => account.employeeId)]).size, [state.users]);
   const scoringCtx = useMemo(() => ({ scoring: state.scoring, users: state.users, units: state.units }), [state.scoring, state.users, state.units]);
   const scoreContext = useMemo(() => employeeScoreContext(periodEntries, id, departmentSize, scoringCtx), [periodEntries, id, departmentSize, scoringCtx]);
@@ -136,7 +141,7 @@ const EmployeeCard = ({ id }: { id: number }) => {
           {(() => {
             // Сотрудник сегодня отсутствует — метка после ФИО и должности.
             const a = absenceInPeriod(state.absences, id, new Date(), new Date());
-            return a && <AbsentTag absence={a} from={new Date()} />;
+            return a ? <AbsentTag absence={a} from={new Date()} /> : onlineEmployeeIds?.includes(id) ? <span className="absent-tag employee-online">В сети</span> : null;
           })()}
         </div>
       </div>
@@ -240,6 +245,15 @@ const EmployeeCard = ({ id }: { id: number }) => {
           <Pagination label="Страницы исполненных задач" page={donePages.page} pages={donePages.pages} onChange={donePages.setPage} />
         </section>
       </div>
+      {id === state.user?.employeeId && <section className="card" aria-label="Личные заметки">
+        <div className="card-head"><h2>Личные заметки</h2><span className="caps">видны только вам</span></div>
+        {notes.length === 0 && <p className="empty">Личных заметок пока нет.</p>}
+        <ul className="list">{notePages.items.map((note) => <li key={note.id} className={note.done ? 'done' : ''}>
+          <button type="button" className="t" onClick={() => openTask({ task: note })}>{note.title}</button>
+          <div className="m"><span className="num">{fmtDate(new Date(note.end))}</span><span>{note.done ? 'исполнена' : 'в работе'}</span></div>
+        </li>)}</ul>
+        <Pagination label="Страницы личных заметок" page={notePages.page} pages={notePages.pages} onChange={notePages.setPage} />
+      </section>}
       </div>}
     </div>
   );

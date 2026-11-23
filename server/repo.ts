@@ -15,6 +15,8 @@ export interface Repo {
   update(fn: (current: Data | null) => Data): Promise<Data>;
   /** Проверка доступности хранилища для /api/health; бросает исключение, если база не отвечает. */
   ping?(): Promise<void>;
+  /** Отметить активную вкладку и получить сотрудников с недавним heartbeat. */
+  presence?(employeeId: number): Promise<number[]>;
   /** Закрыть соединения (тесты). */
   close?(): Promise<void>;
 }
@@ -32,8 +34,16 @@ export const createMemoryRepo = (file?: string, initial: Data | null = null): Re
     }
   }
   let chain: Promise<unknown> = Promise.resolve();
+  const online = new Map<number, number>();
   return {
     kind: file ? 'file' : 'memory',
+    // Файловое хранилище не синхронизировано между процессами: статус был бы недостоверен.
+    ...(!file ? { async presence(employeeId: number) {
+      const now = Date.now();
+      online.set(employeeId, now);
+      for (const [id, at] of online) if (now - at > 90_000) online.delete(id);
+      return [...online.keys()];
+    } } : {}),
     async read() {
       return data ? clone(data) : null;
     },

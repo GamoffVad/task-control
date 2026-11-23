@@ -196,6 +196,9 @@ export const parseAction = (raw: unknown, data: Data, now: Date): Action => {
     }
     case 'markChatRead':
       return { type: 'markChatRead', now };
+    case 'markMessagesViewed':
+      if (!Array.isArray(a.ids) || a.ids.length > 100 || !a.ids.every((id) => str(id, 100))) bad('сообщения');
+      return { type: 'markMessagesViewed', ids: a.ids as string[] };
     case 'sendMessage':
       if (!str(a.text, 1000)) bad('сообщение');
       return { type: 'sendMessage', text: a.text as string, now };
@@ -477,7 +480,7 @@ const OVERDUE_HOUR = 9;
 const toNotices = (events: NoticeEvent[], at: Date) => events.map((e) => ({ id: newId('ntc'), at: at.toISOString(), ...e }));
 const fresh = (data: Data, now: Date) => (data.notices ?? []).filter((n) => now.getTime() - Date.parse(n.at) < NOTICE_TTL_MS);
 
-/** Клиенту не нужны чужие отметки «прочитано» и журнал уведомлений (свои уведомления — через /api/notices). */
+/** Чужие отметки времени и журнал уведомлений клиенту не передаются. */
 const forUser = (data: Data, user: User): Data => {
   const { notices: _notices, ...rest } = data;
   // Задачи и строки отчётов — только по иерархии: подчинённый видит свои, начальник отделения — своего подразделения,
@@ -488,6 +491,11 @@ const forUser = (data: Data, user: User): Data => {
     tasks: visibleTasks(data.tasks, scope, user.employeeId),
     reports: visibleReports(data.reports, scope),
     chatReads: (data.chatReads ?? []).filter((r) => r.employeeId === user.employeeId),
+    messageViews: (data.messageViews ?? []).filter((v) => v.employeeId === user.employeeId),
+    chatViewers: Object.fromEntries(data.messages.filter((m) => m.authorId === user.employeeId).map((m) => [
+      m.id,
+      (data.messageViews ?? []).filter((v) => v.messageId === m.id && v.employeeId !== m.authorId).map((v) => v.employeeId),
+    ])),
   };
 };
 
@@ -667,6 +675,15 @@ export const createApi = ({ repo, connection, secret, now = () => new Date(), wi
                 .slice(-20)
                 .map(({ to: _to, ...n }) => n);
           return send(res, 200, { notices, now: t.toISOString() });
+        }
+        case 'POST /api/presence': {
+          const tokenUser = authed(req);
+          const data = await load();
+          const user = effectiveUser(tokenUser, data.users, data.roles);
+          if (!user) throw sessionError('Учётная запись отключена.');
+          if (!repo.presence) return send(res, 200, { available: false, employeeIds: [] });
+          const active = new Set(data.users.filter((account) => account.active && (!account.hidden || account.employeeId === user.employeeId)).map((account) => account.employeeId));
+          return send(res, 200, { available: true, employeeIds: (await repo.presence(user.employeeId)).filter((id) => active.has(id)) });
         }
         case 'GET /api/state': {
           const tokenUser = authed(req);

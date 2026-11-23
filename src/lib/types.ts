@@ -256,6 +256,9 @@ export type ChatRead = {
   readAt: string;
 };
 
+/** Факт появления конкретного сообщения в видимой области переписки. */
+export type MessageView = { messageId: string; employeeId: number };
+
 export type User = {
   email: string;
   employeeId: number;
@@ -332,6 +335,9 @@ export type AppState = {
   reports: Report[];
   messages: Message[];
   chatReads: ChatRead[];
+  messageViews?: MessageView[];
+  /** Списки просмотревших собственные сообщения, рассчитанные сервером. */
+  chatViewers?: Record<string, number[]>;
   absences: Absence[];
   entitlements: Entitlement[];
   vacationSettings?: VacationSettings;
@@ -351,11 +357,13 @@ export type AppState = {
 
 /** Данные, которые хранятся в базе (без сеанса пользователя). */
 /** Серверные данные. planRows optional только для миграции хранилищ старых версий. */
-export type Data = Omit<AppState, 'version' | 'user' | 'planRows' | 'units' | 'templates' | 'chatReads' | 'scoring' | 'appearance'> & {
+export type Data = Omit<AppState, 'version' | 'user' | 'planRows' | 'units' | 'templates' | 'chatReads' | 'chatViewers' | 'scoring' | 'appearance'> & {
   planRows?: PlanRow[];
   units?: Unit[];
   templates?: DocumentTemplate[];
   chatReads?: ChatRead[];
+  messageViews?: MessageView[];
+  chatViewers?: Record<string, number[]>;
   /** Правила подсчёта баллов; отсутствуют в базах прежних версий. */
   scoring?: ScoringSettings;
   /**

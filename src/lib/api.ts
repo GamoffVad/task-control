@@ -63,6 +63,7 @@ export const api = {
   authentication: () => call<{ authentication: AuthenticationSettings; windowsAvailable: boolean; directoryAvailable: boolean }>('authentication'),
   directoryUsers: (token: string, query: string) => call<{ users: DirectoryUser[] }>(`directory-users?q=${encodeURIComponent(query)}`, { token }),
   state: (token: string) => call<{ data: Data }>('state', { token }),
+  presence: (token: string) => call<{ available: boolean; employeeIds: number[] }>('presence', { method: 'POST', token }),
   notices: (token: string, since: string | null) =>
     call<{ notices: import('./notices').ServerNotice[]; now: string }>(`notices${since ? `?since=${encodeURIComponent(since)}` : ''}`, { token }),
   action: (token: string, action: Action) => call<{ data: Data }>('action', { method: 'POST', token, body: { action: wire(action) } }),

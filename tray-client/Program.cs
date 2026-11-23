@@ -26,7 +26,6 @@ namespace TaskControlTray {
   }
  }
  sealed class NoticeWindow:Form {
-  readonly Timer closeTimer;
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override CreateParams CreateParams { get { var cp=base.CreateParams; cp.ExStyle |= 0x08000000 | 0x00000080; return cp; } }
   public NoticeWindow(string title,string body,Action open) {
@@ -42,22 +41,20 @@ namespace TaskControlTray {
    Controls.AddRange(new Control[]{logo,brand,header,content,close});
    var link=new LinkLabel {Text="Открыть",Left=16,Top=138,Width=120,LinkColor=Color.FromArgb(148,189,247),Font=new Font("Segoe UI",9,FontStyle.Bold)};link.LinkClicked+=(s,e)=>{if(open!=null)open();Close();};Controls.Add(link);
    Paint+=(sender,eventArgs)=>{using(var pen=new Pen(Color.FromArgb(81,111,148))) eventArgs.Graphics.DrawRectangle(pen,0,0,ClientSize.Width-1,ClientSize.Height-1); using(var pen=new Pen(Color.FromArgb(56,77,102))) eventArgs.Graphics.DrawLine(pen,16,42,ClientSize.Width-17,42);};
-   closeTimer=new Timer { Interval=12000 };closeTimer.Tick+=(s,e)=>Close();MouseEnter+=(s,e)=>closeTimer.Stop();MouseLeave+=(s,e)=>closeTimer.Start();closeTimer.Start();
+   Action activate=()=>{if(open!=null)open();Close();};
+   Click+=(s,e)=>activate();logo.Click+=(s,e)=>activate();brand.Click+=(s,e)=>activate();header.Click+=(s,e)=>activate();content.Click+=(s,e)=>activate();
   }
-  protected override void OnFormClosed(FormClosedEventArgs e){closeTimer.Stop();closeTimer.Dispose();base.OnFormClosed(e);}
  }
  sealed class PreviewContext:ApplicationContext {
-  readonly Timer timer;
   public PreviewContext() {
-   timer=new Timer { Interval=18000 }; timer.Tick+=(s,e)=>ExitThread();timer.Start();
-   new NoticeWindow("Новая задача", "Подготовить отчёт. Срок: сегодня, 17:00.", null).Show();
+   var notice=new NoticeWindow("Новая задача", "Подготовить отчёт. Срок: сегодня, 17:00.", null);notice.FormClosed+=(s,e)=>ExitThread();notice.Show();
   }
-  protected override void ExitThreadCore(){timer.Stop();timer.Dispose();base.ExitThreadCore();}
  }
  sealed class TrayContext:ApplicationContext {
   const string DefaultUrl="http://10.199.127.27:1500/";
   readonly string folder,configFile,cursorFile; readonly NotifyIcon tray; readonly Timer timer; readonly BackgroundWorker worker; readonly JavaScriptSerializer json=new JavaScriptSerializer();
   string baseUrl,token,since,lastTarget,lastError; bool closing,configuring; int employeeId;
+  readonly Queue<Tuple<string,string,string>> pendingNotices=new Queue<Tuple<string,string,string>>(); bool noticeVisible;
   public TrayContext(string path) {
    folder=path;configFile=Path.Combine(path,"server.txt");cursorFile=Path.Combine(path,"cursor.dat");
    baseUrl=ReadUrl();
@@ -84,7 +81,8 @@ namespace TaskControlTray {
   string LoadCursor(){try {return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(cursorFile),null,DataProtectionScope.CurrentUser));}catch{return null;}}
   void SaveCursor(string value){File.WriteAllBytes(cursorFile,ProtectedData.Protect(Encoding.UTF8.GetBytes(value),null,DataProtectionScope.CurrentUser));}
   void Poll(){if(!closing&&!configuring&&!worker.IsBusy)worker.RunWorkerAsync();}
-  void FinishPoll(RunWorkerCompletedEventArgs e){if(closing)return;try {if(e.Error!=null)throw e.Error;var result=(List<Tuple<string,string,string>>)e.Result;if(result==null)return;foreach(var n in result){lastTarget=n.Item3;string target=n.Item3;new NoticeWindow(n.Item1,n.Item2,()=>Open(target)).Show();}if(since!=null)SaveCursor(baseUrl+"|"+employeeId+"|"+since);lastError=null;tray.Text="Контроль задач · уведомления";}catch(Exception error){lastError="Нет связи или Windows-вход не выполнен. Проверьте адрес и доступ к приложению. "+error.Message;tray.Text="Контроль задач · нет связи";}}
+  void FinishPoll(RunWorkerCompletedEventArgs e){if(closing)return;try {if(e.Error!=null)throw e.Error;var result=(List<Tuple<string,string,string>>)e.Result;if(result==null)return;foreach(var n in result)pendingNotices.Enqueue(n);ShowNextNotice();if(since!=null)SaveCursor(baseUrl+"|"+employeeId+"|"+since);lastError=null;tray.Text="Контроль задач · уведомления";}catch(Exception error){lastError="Нет связи или Windows-вход не выполнен. Проверьте адрес и доступ к приложению. "+error.Message;tray.Text="Контроль задач · нет связи";}}
+  void ShowNextNotice(){if(closing||noticeVisible||pendingNotices.Count==0)return;var n=pendingNotices.Dequeue();lastTarget=n.Item3;string target=n.Item3;noticeVisible=true;var window=new NoticeWindow(n.Item1,n.Item2,()=>Open(target));window.FormClosed+=(s,e)=>{noticeVisible=false;ShowNextNotice();};window.Show();}
   List<Tuple<string,string,string>> Fetch(){if(token==null){var login=Parse(Request("api/windows-login","POST",null));token=(string)login["token"];var u=(Dictionary<string,object>)login["user"];int newId=Convert.ToInt32(u["employeeId"]);if(employeeId!=newId){employeeId=newId;since=null;}if(since==null){var saved=LoadCursor();var prefix=baseUrl+"|"+employeeId+"|";if(saved!=null&&saved.StartsWith(prefix,StringComparison.Ordinal))since=saved.Substring(prefix.Length);}}
    Dictionary<string,object> data;try {data=Parse(Request("api/notices"+(since==null?"":"?since="+Uri.EscapeDataString(since)),"GET",token));}catch(WebException e){if(e.Response is HttpWebResponse&&(((HttpWebResponse)e.Response).StatusCode==HttpStatusCode.Unauthorized||((HttpWebResponse)e.Response).StatusCode==HttpStatusCode.Forbidden)){token=null;}throw;}
    var list=new List<Tuple<string,string,string>>();foreach(var item in (System.Collections.IEnumerable)data["notices"]){var n=(Dictionary<string,object>)item;string url=Convert.ToString(n["url"]);if(!url.StartsWith("/")||url.StartsWith("//"))url="/";list.Add(Tuple.Create(Convert.ToString(n["title"]),Convert.ToString(n["body"]),url));}

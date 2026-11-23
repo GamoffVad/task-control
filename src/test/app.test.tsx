@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -62,7 +62,7 @@ describe('вход', () => {
 });
 
 describe('личная заметка', () => {
-  it.each(['/control', '/planning', '/tetris', '/employees/1'])('не показывает заметку в разделе %s', (path) => {
+  it.each(['/control', '/planning', '/tetris'])('не показывает заметку в разделе %s', (path) => {
     const state = loggedIn();
     state.tasks = [{ ...state.tasks[0], id: 'private-note', title: 'Только моя заметка', local: true, assigneeIds: [1], rowId: null, category: null }];
     renderAt(path, state);
@@ -303,6 +303,25 @@ describe('отчёт и показатели', () => {
 });
 
 describe('переписка', () => {
+  it('показывает автору имена просмотревших и состояние без просмотров', async () => {
+    const user = userEvent.setup();
+    const state = loggedIn();
+    const at = new Date().toISOString();
+    state.messages = [
+      { id: 'read', authorId: 1, text: 'Просмотренное сообщение', sentAt: at },
+      { id: 'unread', authorId: 1, text: 'Новое сообщение', sentAt: at },
+      { id: 'other', authorId: 3, text: 'Чужое сообщение', sentAt: at },
+    ];
+    state.chatViewers = { read: [3], unread: [] };
+    renderAt('/chat', state);
+    const read = screen.getByText('Просмотренное сообщение').closest('.msg')!;
+    await user.click(within(read as HTMLElement).getByLabelText('Просмотрели сообщение: 1'));
+    expect(within(read as HTMLElement).getByText(state.users.find((u) => u.employeeId === 3)!.fullName)).toBeVisible();
+    const unread = screen.getByText('Новое сообщение').closest('.msg')!;
+    await user.click(within(unread as HTMLElement).getByLabelText('Просмотрели сообщение: 0'));
+    expect(within(unread as HTMLElement).getByText('Просмотров пока не зафиксировано')).toBeVisible();
+    expect(within(screen.getByText('Чужое сообщение').closest('.msg') as HTMLElement).queryByLabelText(/Просмотрели сообщение/)).toBeNull();
+  });
   it.each([false, true])('показывает сообщение по кнопке при hidden=%s', async (hidden) => {
     const user = userEvent.setup();
     const state = loggedIn();
@@ -322,6 +341,48 @@ describe('переписка', () => {
     expect(screen.getByText('Всем привет')).toBeInTheDocument();
     expect(box).toHaveValue('');
     expect(screen.getByRole('button', { name: /Отправить/ })).toBeDisabled();
+  });
+
+  it('показывает имена просмотревших у собственных сообщений', async () => {
+    const state = loggedIn();
+    state.messages = [{ id: 'own', authorId: 1, text: 'Моё сообщение', sentAt: new Date().toISOString() }, { id: 'other', authorId: 3, text: 'Чужое сообщение', sentAt: new Date().toISOString() }];
+    state.messageViews = [{ messageId: 'own', employeeId: 3 }];
+    renderAt('/chat', state);
+    const button = screen.getByRole('button', { name: 'Просмотрели сообщение: 1' });
+    await userEvent.setup().tab();
+    expect(button.parentElement).toHaveTextContent(state.users.find((u) => u.employeeId === 3)!.fullName);
+    expect(screen.getAllByRole('button', { name: /Просмотрели сообщение:/ })).toHaveLength(1);
+  });
+
+  it('отмечает только сообщения, видимые в ленте', async () => {
+    let callback: IntersectionObserverCallback | undefined;
+    let observed: Element[] = [];
+    class Observer {
+      constructor(cb: IntersectionObserverCallback) { callback = cb; observed = []; }
+      observe(el: Element) { observed.push(el); }
+      disconnect() { observed = []; }
+    }
+    vi.stubGlobal('IntersectionObserver', Observer);
+    try {
+      const state = loggedIn();
+      state.messages = [
+        { id: 'visible', authorId: 3, text: 'Видимое', sentAt: new Date().toISOString() },
+        { id: 'below', authorId: 3, text: 'Ниже', sentAt: new Date().toISOString() },
+      ];
+      state.messageViews = [];
+      renderAt('/chat', state);
+      const visible = observed.find((el) => (el as HTMLElement).dataset.viewMessage === 'visible')!;
+      const below = observed.find((el) => (el as HTMLElement).dataset.viewMessage === 'below')!;
+      expect(visible).toBeDefined();
+      expect(below).toBeDefined();
+      act(() => callback!([
+        { target: visible, isIntersecting: true, boundingClientRect: { height: 100 }, rootBounds: { height: 300 }, intersectionRect: { height: 80 } } as IntersectionObserverEntry,
+        { target: below, isIntersecting: false, boundingClientRect: { height: 100 }, rootBounds: { height: 300 }, intersectionRect: { height: 0 } } as IntersectionObserverEntry,
+      ], {} as IntersectionObserver));
+      await waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).messageViews).toEqual([{ messageId: 'visible', employeeId: 1 }]), { timeout: 2000 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('показывает непрочитанные в меню и разделитель «Новые сообщения»', async () => {

@@ -13,22 +13,26 @@ import { vacationPeriodLabel, vacationTypeTitle, vacationYear } from '../lib/vac
 import { absColor } from './absColor';
 import { eventLabel } from '../lib/eventPresentation';
 import { useTaskEditor } from './taskEditor';
+import { previousVacationDetails, tetrisMetrics } from '../lib/tetrisMetrics';
 
 type Props = {
   employee: Employee; groupStart: boolean; days: Date[]; today: Date; balanceDate: Date;
   absences: Absence[]; tasks: Task[]; clashes: Clash[]; flash: string | null;
   stroke: AbsenceStroke | null; invalid: boolean;
+  showExtra: boolean; senior: boolean;
   onCreate: (employeeId: number, day: Date) => void; onEdit: (absence: Absence) => void;
 };
 
 /** Кисть обновляет только свою строку; остальные строки получают прежние ссылки на данные. */
-export const TetrisRow = memo(({ employee: e, groupStart, days, today, balanceDate, absences, tasks, clashes, flash, stroke, invalid, onCreate, onEdit }: Props) => {
+export const TetrisRow = memo(({ employee: e, groupStart, days, today, balanceDate, absences, tasks, clashes, flash, stroke, invalid, showExtra, senior, onCreate, onEdit }: Props) => {
   const { state } = useStore();
   const { openTask } = useTaskEditor();
   const manager = isManager(state.user), me = state.user?.employeeId;
   const monthStart = days[0], monthEnd = days[days.length - 1], year = monthStart.getFullYear();
   const name = shortName(e.id), showBal = manager || e.id === me, canAdd = showBal;
   const bal = useMemo(() => balanceFor(state.absences, state.entitlements, e.id, year, today, { users: state.users, settings: state.vacationSettings, dictionaries: state.dictionaries, referenceDate: balanceDate }), [state.absences, state.entitlements, state.users, state.vacationSettings, state.dictionaries, e.id, year, today, balanceDate]);
+  const metrics = useMemo(() => showExtra ? tetrisMetrics(state.absences, e.id, year, today, balanceDate, state.vacationSettings) : null, [state.absences, e.id, year, today, balanceDate, state.vacationSettings, showExtra]);
+  const priorVacation = previousVacationDetails(bal, state.dictionaries);
   const bars = absences.flatMap((a) => {
     const start = new Date(`${a.from}T00:00`), end = absenceEnd(a);
     if (end < monthStart || start > monthEnd) return [];
@@ -36,10 +40,17 @@ export const TetrisRow = memo(({ employee: e, groupStart, days, today, balanceDa
     return [{ a, from, span: (end > monthEnd ? days.length : end.getDate()) - from + 1 }];
   });
   return <div style={{ display: 'contents' }}>
-    <Link className={`tl-who${groupStart ? ' tl-group-start' : ''}`} to={`/employees/${e.id}`}
+    <Link className={`tl-who${groupStart ? ' tl-group-start' : ''}${showExtra && senior ? ' tl-senior' : ''}`} to={`/employees/${e.id}`}
       data-tip={showBal ? `Осталось отпуска: ${bal.vacation.left} дн. Отпускной период: ${vacationPeriodLabel(vacationYear(balanceDate, state.vacationSettings), state.vacationSettings)}. Осталось отгулов: ${bal.dayoff.left} дн. (${year} год).` : undefined}>
       <b>{name}</b>{!showBal && <span className="bal">{e.position}</span>}
     </Link>
+    {metrics && <div className={`tl-metrics${groupStart ? ' tl-group-start' : ''}`} aria-label={`Показатели: ${name}`}>
+      <span title="Начислено отгулов">{bal.dayoff.accrued}</span>
+      <span title="Остаток отгулов">{bal.dayoff.left}</span>
+      <span title="Использовано отгулов">{metrics.dayoff}</span>
+      <span title="Дни болезни">{metrics.sick}</span><span title="Дни командировки">{metrics.trip}</span><span title="Дни учёбы">{metrics.study}</span>
+      <span title="Остаток отпуска / использовано">{bal.vacation.left} / {metrics.vacation}{priorVacation && <i tabIndex={0} className="tl-vacation-marker" role="img" aria-label={priorVacation} data-tip={priorVacation} />}</span>
+    </div>}
     <div className={`tl-lane${groupStart ? ' tl-group-start' : ''}`} data-brush-employee={e.id}>
       {days.map((d) => <button key={d.getDate()} type="button" className={`tl-cell${[0, 6].includes(d.getDay()) || holidayFor(d, state.holidays) ? ' we' : ''}${isSameDay(d, today) ? ' today' : ''}`}
         style={{ gridColumn: d.getDate() }} disabled={!canAdd} tabIndex={-1} aria-label={canAdd ? `Новое событие: ${name}, ${fmtDate(d)}` : undefined} onClick={() => onCreate(e.id, d)} />)}

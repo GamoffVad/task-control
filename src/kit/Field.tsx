@@ -36,7 +36,7 @@ export const Field = ({
 export const FieldRow = ({ children }: { children: ReactNode }) => <div className="field-row">{children}</div>;
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
-  type?: 'text' | 'email' | 'password';
+  type?: 'text' | 'email' | 'password' | 'time';
   /** Моноширинный шрифт для номеров, дат и чисел. */
   mono?: boolean;
   invalid?: boolean;

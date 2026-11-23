@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const installer = path.join(root, 'public', 'downloads', 'TaskControlNotificationsSetup-1.0.4.msi');
+const installer = path.join(root, 'public', 'downloads', 'TaskControlNotificationsSetup-1.0.5.msi');
 if (process.platform === 'win32') {
   const staging = path.join(root, 'output', 'tray-build');
   mkdirSync(staging, { recursive: true });

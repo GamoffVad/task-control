@@ -202,7 +202,7 @@ export const Shell = () => {
             )}
             {sync.mode === 'local' && <span className="sync-state">данные в этом браузере</span>}
             <NoticesToggle push={notices} />
-            <a className="tray-download" href="/downloads/TaskControlNotificationsSetup-1.0.4.msi" download aria-label="Скачать установщик уведомлений для Windows" data-tip="Скачать установщик уведомлений для Windows"><Icon.Download size={16} /></a>
+            <a className="tray-download" href="/downloads/TaskControlNotificationsSetup-1.0.5.msi" download aria-label="Скачать установщик уведомлений для Windows" data-tip="Скачать установщик уведомлений для Windows"><Icon.Download size={16} /></a>
           </footer>
         </div>
       </div>

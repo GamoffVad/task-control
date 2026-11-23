@@ -56,6 +56,8 @@ export type StoreCtx = {
   directoryAvailable: boolean;
   searchDirectory: (query: string) => Promise<DirectoryUser[]>;
   sync: Sync;
+  /** Недавно подключённые к приложению пользователи; null — сведения недоступны. */
+  onlineEmployeeIds: number[] | null;
   reload: () => void;
   /** Новые уведомления вошедшего сотрудника с момента since; null — уведомлений нет (работа без сервера). */
   fetchNotices: ((since: string | null) => Promise<{ notices: import('./notices').ServerNotice[]; now: string }>) | null;

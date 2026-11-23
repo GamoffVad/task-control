@@ -127,6 +127,14 @@ describe.skipIf(!live)('SQL Server: хранилище', () => {
     repo = createMssqlRepo({ server: server!, database, ...(user ? { user } : {}), ...(password ? { password } : {}), encrypt: false, trustServerCertificate: true });
   }, 120_000);
 
+  it('общая индикация присутствия доступна разным экземплярам сервера', async () => {
+    const again = createMssqlRepo({ server: server!, database, ...(user ? { user } : {}), ...(password ? { password } : {}), encrypt: false, trustServerCertificate: true });
+    try {
+      await repo.presence!(1);
+      expect(await again.presence!(3)).toEqual(expect.arrayContaining([1, 3]));
+    } finally { await again.close!(); }
+  });
+
   afterAll(async () => {
     await repo?.close?.();
     await pools.get(database)?.then((p) => p.close()).catch(() => undefined);
@@ -387,6 +395,14 @@ describe.skipIf(!live)('SQL Server: хранилище', () => {
     await repo.update((d) => ({ ...d!, chatReads: [{ employeeId: 1, readAt }, { employeeId: 3, readAt }] }));
     await repo.update((d) => ({ ...d!, chatReads: d!.chatReads!.filter((r) => r.employeeId !== 3) }));
     expect((await repo.read())!.chatReads).toEqual([{ employeeId: 1, readAt }]);
+  });
+
+  it('хранит и удаляет просмотры отдельных сообщений', async () => {
+    const views = [{ messageId: 'message-1', employeeId: 1 }, { messageId: 'message-1', employeeId: 3 }, { messageId: 'message-2', employeeId: 1 }];
+    await repo.update((d) => ({ ...(d ?? toData(createSeed(NOW))), messageViews: views }));
+    expect((await repo.read())!.messageViews).toEqual(views);
+    await repo.update((d) => ({ ...d!, messageViews: d!.messageViews!.filter((v) => v.messageId !== 'message-1') }));
+    expect((await repo.read())!.messageViews).toEqual([views[2]]);
   });
 
   it('пишет только изменения: добавление, правку и удаление', async () => {

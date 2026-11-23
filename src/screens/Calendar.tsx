@@ -97,6 +97,7 @@ export const Calendar = () => {
     if (employee !== null && !groupMembers(next).some((person) => person.id === employee)) setEmployee(null);
   };
   const [query, setQuery] = useState('');
+  const [hideUnplanned, setHideUnplanned] = useState(false);
   const [status, setStatusState] = useState<CalendarTaskStatus>(() => loadCalendarStatus(employeeId));
   const setStatus = (next: CalendarTaskStatus) => {
     setStatusState(next);
@@ -139,13 +140,14 @@ export const Calendar = () => {
   }, []);
 
   const tasks = useMemo(() => {
+    const planIds = new Set(state.planRows.map((row) => row.id));
     const byFilters = state.tasks.filter(
-      (t) => (group === 'all' || t.assigneeIds.some((id) => groupIds.has(id))) && (employee === null || t.assigneeIds.includes(employee)) && cats.has(t.category ?? 'none') && (status === 'all' || t.done === (status === 'done')),
+      (t) => (!hideUnplanned || (!!t.rowId && planIds.has(t.rowId))) && (group === 'all' || t.assigneeIds.some((id) => groupIds.has(id))) && (employee === null || t.assigneeIds.includes(employee)) && cats.has(t.category ?? 'none') && (status === 'all' || t.done === (status === 'done')),
     );
     return searchTasks(byFilters, query, state.planRows);
-  }, [state.tasks, state.planRows, group, groupIds, employee, cats, query, status]);
+  }, [state.tasks, state.planRows, group, groupIds, employee, cats, query, status, hideUnplanned]);
 
-  const found = useMemo(() => (query.trim() ? [...tasks].sort((a, b) => a.start.localeCompare(b.start)) : []), [tasks, query]);
+  const found = useMemo(() => (query.trim() ? [...tasks].sort((a, b) => b.start.localeCompare(a.start)) : []), [tasks, query]);
 
   const days = useMemo(() => {
     if (view === 'day') return [cursor];
@@ -227,6 +229,9 @@ export const Calendar = () => {
         </FilterCard>
         <FilterCard label="Поиск">
           <SearchField value={query} onChange={setQuery} placeholder="Название, результат, документ…" label="Поиск мероприятий по содержанию" />
+        </FilterCard>
+        <FilterCard label="Планирование">
+          <label><input type="checkbox" checked={hideUnplanned} onChange={(event) => setHideUnplanned(event.target.checked)} /> Скрыть задачи вне плана</label>
         </FilterCard>
       </div>
       </div>

@@ -1,4 +1,7 @@
 /* ——— Информация: документация внутри приложения (разметка из docs/manual.html) ——— */
+.info-about { border: 1px solid var(--line); padding: 12px 16px; margin-bottom: 16px; }
+.info-about h2 { margin: 0 0 6px; font-size: 16px; }
+.info-about p { margin: 2px 0; color: var(--ink-3); font-size: 13px; }
 .info-layout { margin-top: 4px; }
 .info-search { max-width: 680px; margin: 0 0 18px; }
 .info-search .field-hint { margin: 6px 0 0; }

@@ -25,6 +25,7 @@ import { dutyDictionaryInUse, systemEvent } from '../lib/eventTypes';
 import { dictionaryColorName, hasDictionaryColor } from '../lib/eventPresentation';
 import { entitlementFor, validDayoffAccrued } from '../lib/absences';
 import { validHoliday } from '../lib/holidays';
+import { setTetrisExtraColumns, tetrisExtraColumns } from '../lib/tetrisSettings';
 import { annualVacationCode, previousVacationCode, annualVacationDays, normalizeVacationSettings, validVacationDays, vacationPeriodLabel, vacationTypeCode, vacationYear } from '../lib/vacations';
 
 type Tab = 'productionCalendar' | 'users' | 'units' | 'roles' | 'authentication' | 'database' | 'scoring' | 'appearance' | 'dictionaries' | 'planRows' | 'templates' | 'vacations' | 'periods';
@@ -651,6 +652,7 @@ const AppearanceTab = ({ state, dispatch }: TabProps) => {
   const changed = Object.keys(appearance.light).length + Object.keys(appearance.dark).length;
   const presets = presetsFor(appearance, theme);
   const [presetName, setPresetName] = useState('');
+  const [tetrisColumns, setTetrisColumns] = useState(() => tetrisExtraColumns(state.user?.employeeId));
 
   return <div className="admin-section">
     <div className="card-head admin-content-head">
@@ -666,6 +668,10 @@ const AppearanceTab = ({ state, dispatch }: TabProps) => {
       </Button>
     </div>
 
+    {hasPermission(state.user, 'admin.access') && <div className="field">
+      <Checkbox checked={tetrisColumns} onChange={(enabled) => { setTetrisColumns(enabled); if (state.user) setTetrisExtraColumns(state.user.employeeId, enabled); }}>Разрешить дополнительные колонки в Тетрисе</Checkbox>
+      <span className="field-hint">Личная настройка: в Тетрисе появится переключатель административного режима.</span>
+    </div>}
     <NavOrderEditor user={state.user} order={appearance.navOrder} onChange={(navOrder) => save({ navOrder })} />
 
     <h3 className="admin-subhead">Шрифты</h3>

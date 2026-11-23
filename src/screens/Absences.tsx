@@ -35,6 +35,11 @@ import { useStore } from '../lib/store';
 import type { Absence, AbsenceType, Task } from '../lib/types';
 import { vacationPeriodLabel, vacationTypeTitle, vacationYear } from '../lib/vacations';
 import { dutyTypeTitle } from '../lib/eventTypes';
+import { hasPermission } from '../lib/access';
+import { tetrisExtraColumns } from '../lib/tetrisSettings';
+import { staffingSummary } from '../lib/tetrisMetrics';
+import { Checkbox } from '../kit';
+import './tetrisAdmin.css';
 
 const SEVERITY: Record<Clash['severity'], [string, string]> = {
   overdue: ['Просрочено', 'var(--danger)'],
@@ -60,6 +65,9 @@ export const Absences = () => {
   const [editing, setEditing] = useState<Editing>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [tab, setTab] = useState<TetrisTab>('graph');
+  const [adminMode, setAdminMode] = useState(false);
+  const extraEnabled = hasPermission(state.user, 'admin.access') && tetrisExtraColumns(state.user?.employeeId);
+  const showExtra = extraEnabled && adminMode;
   const pendingReveal = useRef<string | null>(null);
 
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
@@ -97,6 +105,7 @@ export const Absences = () => {
   const overDays = new Set(load.over.map((d) => d.getDate()));
   const overReqDays = new Set(load.overWithRequests.map((d) => d.getDate()));
   const allIds = useMemo(() => allPeople.map((e) => e.id), [allPeople]);
+  const seniorPosition = useMemo(() => state.dictionaries.filter((d) => d.dictionary === 'position').sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))[0]?.title, [state.dictionaries]);
   // Итоговая строка графика: сколько сотрудников отсутствует в каждый день (согласованные отсутствия любого вида).
   const absentByDay = useMemo(() => days.map((d) => people.filter((e) => state.absences.some((a) => a.type !== 'duty' && a.employeeId === e.id && a.status === 'approved' && covers(a, d, today)))), [state.absences, days, people, today]);
 
@@ -229,6 +238,7 @@ export const Absences = () => {
             />
           </div>
           {brush.tools}
+          {extraEnabled && <Checkbox checked={adminMode} onChange={setAdminMode}>Административный режим</Checkbox>}
         </div>
         <div className="tt-actions" hidden={tab !== 'graph'}>
             <button type="button" className="icon-btn file-export" aria-label="Выгрузить в Excel" data-tip="Выгрузить в Excel" onClick={exportExcel}>
@@ -241,10 +251,10 @@ export const Absences = () => {
       <div className="tt-graph-controls" ref={controls}>
 
       <section className="tt-stats" aria-label="Сводка">
-        <div className="tt-stat">
+        <div className="tt-stat" data-tip={staffingSummary(state.absences, allIds, today, today)}>
           <span className="caps">Сегодня отсутствуют</span>
           <b className="num">{absentToday.length}</b>
-          <span className="expl" data-tip={absentToday.length > 3 ? absentToday.map((e) => shortName(e.id)).join(', ') : undefined}>
+          <span className="expl" data-tip={`${absentToday.length ? `${absentToday.map((e) => shortName(e.id)).join(', ')}. ` : ''}${staffingSummary(state.absences, allIds, today, today)}`}>
             {absentToday.length === 0
               ? 'все на месте'
               : absentToday.length > 3
@@ -288,8 +298,9 @@ export const Absences = () => {
       {brush.menu}
       </div>
       <div className={`tl-board${brush.drawing ? ' tl-brush-mode' : ''}`} ref={board} {...brush.bindings}>
-        <div className="tl" style={{ ['--days' as string]: daysInMonth, ['--rows' as string]: people.length }} role="grid" aria-label={`График событий: ${fmtMonthYear(month)}`}>
+        <div className={`tl${showExtra ? ' tl-admin' : ''}`} style={{ ['--days' as string]: daysInMonth, ['--rows' as string]: people.length }} role="grid" aria-label={`График событий: ${fmtMonthYear(month)}`}>
           <div className="tl-corner"><span className="caps">Сотрудник</span></div>
+          {showExtra && <div className="tl-metrics-head" aria-label="Дополнительные показатели"><span title="Начислено отгулов за календарный год, включая начисленные вручную">Отгулы<br />начислено</span><span title="Остаток отгулов за календарный год">Отгулы<br />остаток</span><span title="Фактически использовано отгулов за календарный год">Отгулы<br />использ.</span><span>Болезнь<br />дни</span><span>Командир.<br />дни</span><span>Учёба<br />дни</span><span title="Остаток отпуска / фактически использованные дни в отпускном периоде">Отпуск<br />ост. / исп.</span></div>}
           {days.map((d) => (
             <div
               key={d.getDate()}
@@ -301,6 +312,7 @@ export const Absences = () => {
             </div>
           ))}
           {people.map((e, index) => <TetrisRow key={e.id} employee={e}
+            showExtra={showExtra} senior={!!seniorPosition && e.position === seniorPosition}
             groupStart={index > 0 && staffGroup.get(e.id) !== staffGroup.get(people[index - 1].id)}
             days={days} today={today} balanceDate={balanceDate} tasks={tasksByEmployee.get(e.id) ?? NO_TASKS}
             absences={brush.stroke?.employeeId === e.id && previewAbsences ? previewAbsences : visibleByEmployee.get(e.id) ?? NO_ABSENCES}
@@ -309,13 +321,14 @@ export const Absences = () => {
           <div className="tl-foot-label" data-tip="Доля сотрудников с согласованным событием любого вида">
             <span className="caps">Отсутствуют, %</span>
           </div>
+          {showExtra && <div className="tl-metrics-foot" aria-hidden="true" />}
           {absentByDay.map((list, i) => {
             const share = people.length ? list.length / people.length : 0;
             return (
               <div
                 key={i + 1}
                 className={`tl-foot${share > VACATION_LIMIT ? ' hi' : list.length ? ' some' : ''}${[0, 6].includes(days[i].getDay()) ? ' we' : ''}`}
-                data-tip={list.length ? `${fmtDate(days[i])}: ${list.length} из ${people.length} — ${list.map((e) => shortName(e.id)).join(', ')}` : `${fmtDate(days[i])}: все на месте`}
+                data-tip={`${fmtDate(days[i])}: ${list.length} из ${people.length}${list.length ? ` — ${list.map((e) => shortName(e.id)).join(', ')}` : ''}. ${staffingSummary(state.absences, people.map((e) => e.id), days[i], today)}`}
               >
                 {list.length ? fmtShare(share) : '—'}
               </div>

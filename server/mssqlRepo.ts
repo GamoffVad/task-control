@@ -9,7 +9,7 @@ import sql from 'mssql';
 import { DEFAULT_DICTIONARIES } from '../src/lib/seed';
 import { ACCESS_VERSION, DEFAULT_AUTHENTICATION, DEFAULT_ROLES, DEFAULT_SCORING, migrateAccess } from '../src/lib/access';
 import { planRows as DEFAULT_PLAN_ROWS, sortedPlanRows } from '../src/lib/data';
-import type { Absence, ChatRead, Data, Notice, DictionaryEntry, DocumentTemplate, Entitlement, ManagedUser, Message, Permission, PlanRow, Report, RoleDefinition, Task, Unit } from '../src/lib/types';
+import type { Absence, ChatRead, Data, Notice, DictionaryEntry, DocumentTemplate, Entitlement, ManagedUser, Message, MessageView, Permission, PlanRow, Report, RoleDefinition, Task, Unit } from '../src/lib/types';
 import { DEFAULT_UNITS, MAIN_DEPARTMENT_ID } from '../src/lib/units';
 import { DEFAULT_TEMPLATES, templateScope } from '../src/lib/templates';
 import type { Repo } from './repo';
@@ -202,6 +202,22 @@ export const TABLES: SchemaTable[] = [
     ],
   },
   {
+    name: 'tc_presence',
+    primaryKey: ['employee_id'],
+    columns: [
+      { name: 'employee_id', type: 'int' },
+      { name: 'seen_at', type: 'datetimeoffset(3)', default: NOW_SQL },
+    ],
+  },
+  {
+    name: 'tc_message_views',
+    primaryKey: ['message_id', 'employee_id'],
+    columns: [
+      { name: 'message_id', type: 'nvarchar(64)' },
+      { name: 'employee_id', type: 'int' },
+    ],
+  },
+  {
     name: 'tc_notices',
     primaryKey: ['id'],
     columns: [
@@ -321,7 +337,7 @@ const meta = async (q: Q, key: string): Promise<string | null> => {
 };
 
 /** Таблицы, по которым видно, что в базе уже есть данные приложения. */
-const DATA_TABLES = ['tc_users', 'tc_tasks', 'tc_absences', 'tc_reports', 'tc_messages', 'tc_dictionaries', 'tc_plan_rows', 'tc_units', 'tc_templates', 'tc_roles', 'tc_entitlements', 'tc_chat_reads', 'tc_notices', 'tc_meta'] as const;
+const DATA_TABLES = ['tc_users', 'tc_tasks', 'tc_absences', 'tc_reports', 'tc_messages', 'tc_dictionaries', 'tc_plan_rows', 'tc_units', 'tc_templates', 'tc_roles', 'tc_entitlements', 'tc_chat_reads', 'tc_message_views', 'tc_notices', 'tc_meta'] as const;
 /** Отметка готовности раздела и таблица, в которой лежат его строки. */
 const READY_TABLE: Record<string, (typeof DATA_TABLES)[number]> = {
   'dictionaries-ready': 'tc_dictionaries',
@@ -370,6 +386,7 @@ const readAll = async (q: Q): Promise<Data | null> => {
   const reports = await r('select * from dbo.tc_reports order by [week_start]');
   const messages = await r('select * from dbo.tc_messages order by [sent_at], [id]');
   const chatReads = await r('select * from dbo.tc_chat_reads order by [employee_id]');
+  const messageViews = await r('select * from dbo.tc_message_views order by [message_id], [employee_id]');
   const notices = await r('select * from dbo.tc_notices order by [at], [id]');
   const dictionaries = await r('select * from dbo.tc_dictionaries order by [dictionary], [title], [id]');
   const storedPlanRows = await r('select * from dbo.tc_plan_rows order by [id]');
@@ -428,6 +445,10 @@ const readAll = async (q: Q): Promise<Data | null> => {
     chatReads: chatReads.map((x) => {
       const c = x as unknown as { employee_id: number; read_at: Date };
       return { employeeId: c.employee_id, readAt: iso(c.read_at)! } as ChatRead;
+    }),
+    messageViews: messageViews.map((x) => {
+      const v = x as unknown as { message_id: string; employee_id: number };
+      return { messageId: v.message_id, employeeId: v.employee_id } as MessageView;
     }),
     notices: notices.map((x) => {
       const n = x as unknown as { id: string; at: Date; recipients: string; title: string; body: string; url: string };
@@ -551,6 +572,12 @@ const CHAT_READS: Table<ChatRead> = {
   key: (r) => String(r.employeeId),
   upsert: (q, r) => upsert(q, 'tc_chat_reads', '[employee_id] = @v1', '[read_at]=@v2', '[employee_id],[read_at]', '@v1,@v2', [I(r.employeeId), DT(r.readAt)]),
   remove: (q, r) => run(q, 'delete from dbo.tc_chat_reads where [employee_id] = @v1', [I(r.employeeId)]),
+};
+
+const MESSAGE_VIEWS: Table<MessageView> = {
+  key: (v) => JSON.stringify([v.messageId, v.employeeId]),
+  upsert: (q, v) => upsert(q, 'tc_message_views', '[message_id] = @v1 and [employee_id] = @v2', '[employee_id]=@v2', '[message_id],[employee_id]', '@v1,@v2', [S(v.messageId, 64), I(v.employeeId)]),
+  remove: (q, v) => run(q, 'delete from dbo.tc_message_views where [message_id] = @v1 and [employee_id] = @v2', [S(v.messageId, 64), I(v.employeeId)]),
 };
 
 const NOTICES: Table<Notice> = {
@@ -818,6 +845,15 @@ export const createMssqlRepo = (settings: MssqlSettings): Repo => {
 
   return {
     kind: 'sqlserver',
+    async presence(employeeId) {
+      // Одна общая таблица и часы SQL Server для всех процессов IIS.
+      const result = await rows(await connect(), `merge dbo.tc_presence with (holdlock) as target
+        using (select @v1 as employee_id) as source on target.employee_id = source.employee_id
+        when matched then update set seen_at = sysdatetimeoffset()
+        when not matched then insert (employee_id, seen_at) values (source.employee_id, sysdatetimeoffset());
+        select employee_id from dbo.tc_presence where seen_at >= dateadd(second, -90, sysdatetimeoffset());`, [I(employeeId)]);
+      return result.map((row) => Number(row.employee_id));
+    },
     ping: async () => {
       // connect() создаёт базу и таблицы, поэтому проверка охватывает всю готовность хранилища.
       await (await connect()).request().query('select 1');
@@ -884,6 +920,7 @@ export const createMssqlRepo = (settings: MssqlSettings): Repo => {
         await sync(tx, REPORTS, before.reports, next.reports);
         await sync(tx, MESSAGES, before.messages, next.messages);
         await sync(tx, CHAT_READS, before.chatReads ?? [], next.chatReads ?? []);
+        await sync(tx, MESSAGE_VIEWS, before.messageViews ?? [], next.messageViews ?? []);
         // Журнал уведомлений пишется, только если его передали.
         if (next.notices) await sync(tx, NOTICES, before.notices ?? [], next.notices);
         await sync(tx, DICTIONARIES, baseline.dictionaries, next.dictionaries);

@@ -104,6 +104,11 @@ export const Info = () => {
           </>
         }
       />
+      <section className="info-about" aria-labelledby="info-about-title">
+        <h2 id="info-about-title">О приложении</h2>
+        <p>Контроль задач · версия <span className="num">{APP_VERSION}</span></p>
+        <p>© 2026 Машук Д.А., Гамов В.А. · лицензия MIT</p>
+      </section>
       <div className="info-search">
         <SearchField value={query} onChange={setQuery} label="Поиск по содержанию разделов" placeholder="Поиск по руководству…" maxLength={200} />
         <p className="field-hint" role="status">{searching ? `${matchCount} ${plural(matchCount, 'совпадение', 'совпадения', 'совпадений')} · ${results.length} ${plural(results.length, 'раздел', 'раздела', 'разделов')}` : 'Поиск по заголовкам и тексту всех разделов.'}</p>

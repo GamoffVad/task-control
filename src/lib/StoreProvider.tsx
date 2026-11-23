@@ -48,7 +48,7 @@ const LocalStore = ({ children, initial }: { children: ReactNode; initial?: AppS
   // Состав сотрудников и отделений — из пользователей и подразделений (до отрисовки экранов).
   syncStaff(state.users, state.units, state.dictionaries);
   syncCategories(state.dictionaries);
-  const value = useMemo(() => ({ state, dispatch, signIn, signInWindows, windowsAuthAvailable: false, authenticationReady: true, directoryAvailable: true, searchDirectory, sync, reload: () => undefined, fetchNotices: null, checkWindows: null }), [state, signIn, signInWindows, searchDirectory, sync]);
+  const value = useMemo(() => ({ state, dispatch, signIn, signInWindows, windowsAuthAvailable: false, authenticationReady: true, directoryAvailable: true, searchDirectory, sync, onlineEmployeeIds: null, reload: () => undefined, fetchNotices: null, checkWindows: null }), [state, signIn, signInWindows, searchDirectory, sync]);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 };
 
@@ -64,10 +64,16 @@ const RemoteStore = ({ children }: { children: ReactNode }) => {
   const [windowsAuthAvailable, setWindowsAuthAvailable] = useState(false);
   const [authenticationReady, setAuthenticationReady] = useState(false);
   const [directoryAvailable, setDirectoryAvailable] = useState(false);
+  const [onlineEmployeeIds, setOnlineEmployeeIds] = useState<number[] | null>(null);
   const pending = useRef(0);
+  // Старый ответ загрузки не должен затирать изменения или более свежую загрузку.
+  const loadGeneration = useRef(0);
 
   const signOut = useCallback(() => {
     session.current = null;
+    pending.current = 0;
+    loadGeneration.current += 1;
+    setOnlineEmployeeIds(null);
     writeSession(null);
     setState((current) => ({ ...emptyState(null), authentication: current.authentication, scoring: current.scoring, appearance: current.appearance }));
     setSync((s) => ({ ...s, loading: false, saving: false, error: null }));
@@ -85,12 +91,15 @@ const RemoteStore = ({ children }: { children: ReactNode }) => {
   const load = useCallback(async (keepError = false) => {
     const token = session.current?.token;
     if (!token) return;
+    const generation = ++loadGeneration.current;
     try {
       const { data } = await api.state(token);
+      if (generation !== loadGeneration.current || session.current?.token !== token) return;
       // Пока идёт сохранение, не затираем свежие правки на экране устаревшим ответом.
       if (pending.current === 0) setState((s) => ({ ...fromData(data, s.user), appearance: s.appearance }));
       setSync((s) => ({ ...s, loading: false, error: keepError ? s.error : null, syncedAt: new Date() }));
     } catch (e) {
+      if (generation !== loadGeneration.current || session.current?.token !== token) return;
       fail(e);
     }
   }, [fail]);
@@ -115,6 +124,25 @@ const RemoteStore = ({ children }: { children: ReactNode }) => {
     };
   }, [load]);
 
+  const presenceEmployeeId = state.user?.employeeId;
+  useEffect(() => {
+    if (presenceEmployeeId === undefined) return;
+    let cancelled = false;
+    const heartbeat = async () => {
+      const token = session.current?.token;
+      if (!token) return;
+      try {
+        const result = await api.presence(token);
+        if (!cancelled) setOnlineEmployeeIds(result.available ? result.employeeIds : null);
+      } catch {
+        if (!cancelled) setOnlineEmployeeIds(null);
+      }
+    };
+    void heartbeat();
+    const tick = window.setInterval(() => void heartbeat(), 30_000);
+    return () => { cancelled = true; window.clearInterval(tick); };
+  }, [presenceEmployeeId]);
+
   // Оформление хранится у сотрудника в браузере и не уходит на сервер.
   useEffect(() => {
     storeAppearance(state.appearance, state.user?.employeeId);
@@ -127,20 +155,24 @@ const RemoteStore = ({ children }: { children: ReactNode }) => {
       if (!PERSISTED.includes(action.type)) return;
       const token = session.current?.token;
       if (!token) return;
+      loadGeneration.current += 1;
       pending.current += 1;
       setSync((s) => ({ ...s, saving: true, error: null }));
       api
         .action(token, action)
-        .then(({ data }) => {
+        .then(() => {
+          if (session.current?.token !== token) return;
           pending.current -= 1;
-          if (pending.current === 0) setState((s) => ({ ...fromData(data, s.user), appearance: s.appearance }));
           setSync((s) => ({ ...s, saving: pending.current > 0, syncedAt: new Date() }));
+          // Ответы параллельных действий могут прийти не в порядке записи в БД.
+          if (pending.current === 0) void load(true);
         })
         .catch((e) => {
+          if (session.current?.token !== token) return;
           pending.current -= 1;
           setSync((s) => ({ ...s, saving: pending.current > 0 }));
           fail(e);
-          void load(true);
+          if (pending.current === 0) void load(true);
         });
     },
     [fail, load, signOut],
@@ -191,6 +223,6 @@ const RemoteStore = ({ children }: { children: ReactNode }) => {
 
   syncStaff(state.users, state.units, state.dictionaries);
   syncCategories(state.dictionaries);
-  const value = useMemo(() => ({ state, dispatch, signIn, signInWindows, windowsAuthAvailable, authenticationReady, directoryAvailable, searchDirectory, sync, reload: () => void load(), fetchNotices, checkWindows }), [state, dispatch, signIn, signInWindows, windowsAuthAvailable, authenticationReady, directoryAvailable, searchDirectory, sync, load, fetchNotices, checkWindows]);
+  const value = useMemo(() => ({ state, dispatch, signIn, signInWindows, windowsAuthAvailable, authenticationReady, directoryAvailable, searchDirectory, sync, onlineEmployeeIds, reload: () => void load(), fetchNotices, checkWindows }), [state, dispatch, signIn, signInWindows, windowsAuthAvailable, authenticationReady, directoryAvailable, searchDirectory, sync, onlineEmployeeIds, load, fetchNotices, checkWindows]);
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 };

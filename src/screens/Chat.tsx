@@ -5,7 +5,7 @@ import { hasPermission } from '../lib/access';
 import { initials, shortName } from '../lib/data';
 import { fmtDayMonth, fmtTime, isSameDay, addDays, startOfDay, toDateKey } from '../lib/dates';
 import { useStore } from '../lib/store';
-import { chatReadAt, unreadMessages } from '../lib/chat';
+import { chatReadAt, messageViewers, unreadMessages } from '../lib/chat';
 import type { Message } from '../lib/types';
 
 const MAX = 1000;
@@ -69,6 +69,36 @@ export const Chat = () => {
     const tick = window.setInterval(reload, CHAT_REFRESH_MS);
     return () => window.clearInterval(tick);
   }, [reload]);
+
+  // Учитываем только чужие сообщения, действительно попавшие в видимую часть ленты.
+  useEffect(() => {
+    const root = feed.current;
+    if (!ready || !root || me === undefined || typeof IntersectionObserver === 'undefined') return;
+    const seen = new Set((state.messageViews ?? []).filter((v) => v.employeeId === me).map((v) => v.messageId));
+    const elements = [...root.querySelectorAll<HTMLElement>('[data-view-message]')].filter((el) => !seen.has(el.dataset.viewMessage!));
+    if (!elements.length) return;
+    const pending = new Set<string>();
+    let timer: number | undefined;
+    const flush = () => {
+      timer = undefined;
+      if (document.visibilityState === 'hidden') { pending.clear(); return; }
+      const ids = [...pending].slice(0, 100);
+      pending.clear();
+      if (ids.length) dispatch({ type: 'markMessagesViewed', ids });
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (document.visibilityState === 'hidden') return;
+      for (const entry of entries) {
+        const height = Math.min(entry.boundingClientRect.height, entry.rootBounds?.height ?? 0);
+        if (entry.isIntersecting && height > 0 && entry.intersectionRect.height >= height * 0.5) pending.add((entry.target as HTMLElement).dataset.viewMessage!);
+      }
+      if (pending.size && timer === undefined) timer = window.setTimeout(flush, 400);
+    }, { root, threshold: [0, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1] });
+    const observe = () => { observer.disconnect(); if (document.visibilityState !== 'hidden') elements.forEach((el) => observer.observe(el)); };
+    observe();
+    document.addEventListener('visibilitychange', observe);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', observe); if (timer !== undefined) window.clearTimeout(timer); };
+  }, [ready, me, state.messages, state.messageViews, from, to, needle, dispatch]);
 
   // При открытии — к первому новому сообщению, дальше — к последнему.
   const opened = useRef(false);
@@ -134,6 +164,8 @@ export const Chat = () => {
             const prev = shown[i - 1];
             const newDay = !prev || !isSameDay(new Date(prev.sentAt), d);
             const mine = m.authorId === me;
+            const viewerIds = mine ? (state.chatViewers?.[m.id] ?? (sync.mode === 'local' ? messageViewers(m, state.messageViews ?? []) : [])) : [];
+            const viewers = viewerIds.map((id) => state.users.find((u) => u.employeeId === id)?.fullName || shortName(id));
             return (
               <Fragment key={m.id}>
                 {newDay && (
@@ -146,13 +178,20 @@ export const Chat = () => {
                     <span>Новые сообщения · {newCount}</span>
                   </div>
                 )}
-                <div className={`msg${mine ? ' mine' : ''}${isNew(m) ? ' unread' : ''}`}>
+                <div className={`msg${mine ? ' mine' : ''}${isNew(m) ? ' unread' : ''}`} data-view-message={mine ? undefined : m.id}>
                   <span className="avatar">{initials(m.authorId)}</span>
                   <div style={{ minWidth: 0 }}>
                     <div className="who">
                       {shortName(m.authorId)}
                       {mine && <span className="faint" style={{ fontWeight: 400 }}> (Вы)</span>}
                       <span className="when">{fmtTime(d)}</span>
+                      {mine && <div className="msg-readers">
+                        <button type="button" aria-label={`Просмотрели сообщение: ${viewers.length}`} aria-describedby={`viewers-${m.id}`}><Icon.Check size={13} /> {viewers.length}</button>
+                        <div className="msg-readers-popover" role="tooltip" id={`viewers-${m.id}`}>
+                          <strong>Просмотрели</strong>
+                          {viewers.length ? <ul>{viewers.map((name, index) => <li key={viewerIds[index]}>{name}</li>)}</ul> : <span>Просмотров пока не зафиксировано</span>}
+                        </div>
+                      </div>}
                       {canModerate && (
                         <IconButton label="Удалить сообщение" className="msg-delete" onClick={() => setDeleting(m)}>
                           <Icon.Trash size={13} />

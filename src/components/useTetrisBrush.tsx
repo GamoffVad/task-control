@@ -13,7 +13,7 @@ import { absColor } from './absColor';
 type Choice = AbsenceBrush & { key: string; label: string };
 type Gesture = { pointerId: number; employeeId: number; anchor: string; end: string; mode: 'paint' | 'erase'; brush: Choice; startMonth: Date; scrollLeft: number; x: number; y: number; edge: number; held: boolean };
 const FIRST_DELAY = 650, REPEAT_DELAY = 900, EDGE = 18;
-const BRUSH_HINT = 'Правая кнопка — выбор кисти. Левой протяните по дням одной строки. Начните на том же виде события, чтобы стереть. У края месяца удерживайте курсор для перелистывания.';
+const BRUSH_HINT = 'Правая кнопка — выбор кисти. Цифры — быстро выбрать кисть по её номеру в меню. Левой протяните по дням одной строки. Начните на том же виде события, чтобы стереть. У края месяца удерживайте курсор для перелистывания.';
 
 export const useTetrisBrush = (board: RefObject<HTMLDivElement | null>, month: Date, setMonth: Dispatch<SetStateAction<Date>>, revealType: (type: string) => void) => {
   const { state, dispatch } = useStore();
@@ -127,6 +127,33 @@ export const useTetrisBrush = (board: RefObject<HTMLDivElement | null>, month: D
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const openMenu = (x: number, y: number) => { cancel(); setQuery(''); setMenu({ x: Math.max(8, Math.min(x, window.innerWidth - Math.min(360, window.innerWidth - 16) - 8)), y: Math.max(8, Math.min(y, window.innerHeight - Math.min(420, window.innerHeight - 16) - 8)) }); };
+  useEffect(() => {
+    let prefix = '';
+    let shortcutTimer: ReturnType<typeof setTimeout> | undefined;
+    const reset = () => { prefix = ''; if (shortcutTimer !== undefined) clearTimeout(shortcutTimer); shortcutTimer = undefined; };
+    const select = (index: number) => {
+      const selected = choices[index - 1];
+      reset();
+      if (!selected) return;
+      setChoiceKey(selected.key); revealType(selected.type); setMessage(`Кисть: ${selected.label}.`);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!drawing || !board.current || board.current.closest('[hidden]') || active.current || menu || document.querySelector('[role="dialog"], dialog[open]') || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]')) { reset(); return; }
+      if (!/^\d$/.test(e.key)) { reset(); return; }
+      const matches = (value: string) => choices.some((_, i) => String(i + 1).startsWith(value));
+      const next = prefix + e.key;
+      prefix = matches(next) ? next : matches(e.key) ? e.key : '';
+      if (!prefix) { reset(); return; }
+      e.preventDefault();
+      if (shortcutTimer !== undefined) clearTimeout(shortcutTimer);
+      const index = Number(prefix);
+      if (index <= choices.length && !choices.some((_, i) => String(i + 1).length > prefix.length && String(i + 1).startsWith(prefix))) select(index);
+      else shortcutTimer = setTimeout(() => select(index), 800);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); reset(); };
+  }, [drawing, choices, menu, board, revealType]);
   const start = (e: PointerEvent<HTMLDivElement>) => {
     if (!drawing || e.button !== 0 || e.isPrimary === false || active.current) return;
     if (menu) { setMenu(null); return; }
@@ -173,8 +200,8 @@ export const useTetrisBrush = (board: RefObject<HTMLDivElement | null>, month: D
       buttons[index]?.focus();
     }}>
       <TextInput autoFocus aria-label="Поиск кисти" placeholder="Поиск вида события…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <div className="tt-brush-items">{filtered.map((c) => <button key={c.key} type="button" role="menuitemradio" aria-checked={choice?.key === c.key} style={absColor(c, state.dictionaries)} onClick={() => { setChoiceKey(c.key); revealType(c.type); setMenu(null); setMessage(''); board.current?.focus({ preventScroll: true }); }}><i />{c.label}</button>)}{!filtered.length && <p>Ничего не найдено</p>}</div>
-      <small>Руководитель рисует согласованные события, сотрудник — заявки на себя. Дополнительные сведения задаются через форму.</small>
+      <div className="tt-brush-items">{filtered.map((c) => <button key={c.key} type="button" role="menuitemradio" aria-checked={choice?.key === c.key} style={absColor(c, state.dictionaries)} onClick={() => { setChoiceKey(c.key); revealType(c.type); setMenu(null); setMessage(''); board.current?.focus({ preventScroll: true }); }}><i />{c.label}<kbd style={{ marginLeft: 'auto' }}>{choices.indexOf(c) + 1}</kbd></button>)}{!filtered.length && <p>Ничего не найдено</p>}</div>
+      <small>Для выбора без меню нажмите номер кисти; многозначные номера вводите подряд. Руководитель рисует согласованные события, сотрудник — заявки на себя. Дополнительные сведения задаются через форму.</small>
     </div>, document.body),
     bindings: {
       tabIndex: drawing ? 0 : undefined,

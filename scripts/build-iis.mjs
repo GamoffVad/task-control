@@ -16,7 +16,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(path.join(root, 'dist'), path.join(out, 'public'), { recursive: true });
 // В рабочий комплект попадает только актуальный установщик, без отладочных файлов и старых версий.
-for (const file of ['TaskControlNotificationsSetup.msi', 'TaskControlNotificationsSetup.wixpdb', 'TaskControlNotificationsSetup-1.0.2.msi', 'TaskControlNotificationsSetup-1.0.2.wixpdb', 'TaskControlNotificationsSetup-1.0.3.msi', 'TaskControlNotificationsSetup-1.0.3.wixpdb', 'TaskControlNotificationsSetup-1.0.4.wixpdb']) {
+for (const file of ['TaskControlNotificationsSetup.msi', 'TaskControlNotificationsSetup.wixpdb', 'TaskControlNotificationsSetup-1.0.2.msi', 'TaskControlNotificationsSetup-1.0.2.wixpdb', 'TaskControlNotificationsSetup-1.0.3.msi', 'TaskControlNotificationsSetup-1.0.3.wixpdb', 'TaskControlNotificationsSetup-1.0.4.msi', 'TaskControlNotificationsSetup-1.0.4.wixpdb', 'TaskControlNotificationsSetup-1.0.5.wixpdb']) {
   rmSync(path.join(out, 'public', 'downloads', file), { force: true });
 }
 

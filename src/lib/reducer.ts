@@ -54,6 +54,7 @@ export type Action =
   | { type: 'sendMessage'; text: string; now?: Date }
   | { type: 'deleteMessage'; id: string }
   | { type: 'markChatRead'; now?: Date }
+  | { type: 'markMessagesViewed'; ids: string[] }
   | { type: 'saveAbsence'; draft: AbsenceDraft; taskLinks?: { taskId: string; linked: boolean }[]; now?: Date }
   | { type: 'paintAbsences'; stroke: AbsenceStroke; now?: Date }
   | { type: 'deleteAbsence'; id: string }
@@ -99,6 +100,7 @@ export const PERSISTED: Action['type'][] = [
   'sendMessage',
   'deleteMessage',
   'markChatRead',
+  'markMessagesViewed',
   'saveAbsence',
   'paintAbsences',
   'deleteAbsence',
@@ -154,7 +156,7 @@ const applyDraft = (user: User | null, existing: Task | undefined, draft: TaskDr
   if (access.plan) return { ...draft, score: access.score ? draft.score : existing.score };
   if (!access.execution) return null;
   const { id: _id, doneAt: _doneAt, ...base } = existing;
-  return { ...base, id: existing.id, docName: draft.docName, docNumber: draft.docNumber, result: draft.result, done: draft.done };
+  return { ...base, id: existing.id, docName: draft.docName, docNumber: draft.docNumber, result: draft.result, done: existing.assigneeIds.length > 1 ? existing.done : draft.done };
 };
 
 const saveAbsence = (state: AppState, draft: AbsenceDraft, now: Date): AppState => {
@@ -251,11 +253,20 @@ export const reducer = (state: AppState, action: Action): AppState => {
     case 'deleteMessage':
       // Удаляет сообщение из общего канала тот, кому выдано право (по умолчанию — администратор).
       if (!hasPermission(state.user, 'chat.moderate') || !state.messages.some((m) => m.id === action.id)) return state;
-      return { ...state, messages: state.messages.filter((m) => m.id !== action.id) };
+      return { ...state, messages: state.messages.filter((m) => m.id !== action.id), messageViews: (state.messageViews ?? []).filter((view) => view.messageId !== action.id) };
     case 'markChatRead':
       // Отметка «прочитано» только для себя; время — серверное, поэтому состояние всегда новое.
       if (!state.user) return state;
       return { ...state, chatReads: markRead(state.chatReads, state.user.employeeId, (action.now ?? new Date()).toISOString()) };
+    case 'markMessagesViewed': {
+      if (!state.user) return state;
+      const employeeId = state.user.employeeId;
+      const previous = state.messageViews ?? [];
+      const seen = new Set(previous.filter((v) => v.employeeId === employeeId).map((v) => v.messageId));
+      const ids = new Set(action.ids);
+      const added = state.messages.filter((m) => ids.has(m.id) && m.authorId !== employeeId && !seen.has(m.id)).map((m) => ({ messageId: m.id, employeeId }));
+      return { ...state, messageViews: [...previous, ...added] };
+    }
     case 'paintAbsences': {
       const result = applyAbsenceStroke(state, action.stroke, action.now ?? new Date(), () => newId('abs'));
       return result.error ? state : { ...state, absences: result.absences };
@@ -591,6 +602,7 @@ type Stored = {
   reports: AppState['reports'];
   messages: AppState['messages'];
   chatReads?: AppState['chatReads'];
+  messageViews?: AppState['messageViews'];
   absences?: Absence[];
   entitlements?: Entitlement[];
   vacationSettings?: VacationSettings;
@@ -637,6 +649,7 @@ export const migrate = (s: Stored): AppState => {
     reports: s.reports,
     messages: s.messages,
     chatReads: s.chatReads ?? [],
+    messageViews: s.messageViews ?? [],
     absences: s.absences ?? [],
     entitlements: s.entitlements ?? [],
     vacationSettings: normalizeVacationSettings(s.vacationSettings),
@@ -663,6 +676,7 @@ export const toData = (s: AppState): Data => ({
   reports: s.reports,
   messages: s.messages,
   chatReads: s.chatReads,
+  messageViews: s.messageViews ?? [],
   absences: s.absences,
   entitlements: s.entitlements,
   vacationSettings: normalizeVacationSettings(s.vacationSettings),

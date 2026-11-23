@@ -1114,6 +1114,8 @@ a.label:hover { color: var(--accent); }
   color: var(--ink-3);
 }
 .tree-row.active .avatar { background: var(--accent); border: 1px solid var(--accent); color: var(--sheet); }
+.tree-row .avatar.avatar--online { background: var(--ok-bg); border: 1px solid var(--ok); color: var(--ok); }
+.absent-tag.employee-online { background: var(--ok-bg); border: 1px solid var(--ok); color: var(--ok); }
 
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { padding: 10px 0 10px 12px; border-bottom: 1px solid var(--line); border-left: 2px solid transparent; }
@@ -1146,6 +1148,12 @@ a.label:hover { color: var(--accent); }
 .msg .when { font-family: var(--font-mono); font-size: 11px; color: var(--ink-4); margin-left: 8px; font-weight: 400; }
 .msg .text { font-size: 13.5px; color: var(--ink-2); line-height: 1.55; white-space: pre-wrap; word-break: break-word; margin-top: 1px; }
 .msg.mine .who { color: var(--accent); }
+.msg-readers { display: inline-block; position: relative; margin-left: 8px; color: var(--ink-4); font-size: 11px; font-weight: 400; vertical-align: middle; }
+.msg-readers button { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.msg-readers-popover { display: none; position: absolute; z-index: 5; left: 0; top: 100%; width: max-content; max-width: min(280px, 70vw); padding: 10px 12px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 4px 14px #0003; font-size: 12px; }
+.msg-readers:hover .msg-readers-popover, .msg-readers:focus-within .msg-readers-popover { display: grid; gap: 5px; }
+.msg-readers-popover ul { margin: 0; padding-left: 16px; max-height: 180px; overflow-y: auto; }
+.msg-readers-popover small { color: var(--ink-4); font-weight: 400; }
 /* Удаление сообщения: кнопка видна при наведении на сообщение и при фокусе с клавиатуры. */
 .msg .msg-delete { width: 22px; height: 22px; margin-left: 6px; vertical-align: middle; opacity: 0; }
 .msg:hover .msg-delete, .msg .msg-delete:focus-visible { opacity: 1; }
