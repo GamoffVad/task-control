@@ -23,13 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 
-.vercel
-
 # Локальная база сервера разработки, сборки для Vercel и IIS
 .data
-dist-iis
 .vercel
-.env*.local
+dist-iis
 
 # Временные снимки проверки вёрстки и локальные настройки инструментов
 .ui-audit
@@ -38,7 +35,10 @@ dist-iis
 release
 tmp/pdfs/
 
-.vercel
 .env*
 
 tray-client/Probe.exe
+
+# Локальные копии для выпуска. В Git хранится PDF из public/manual/.
+/docs/Контроль-задач-руководство-v*.pdf
+/docs/Контроль-задач-инструкция-IIS-v*.pdf

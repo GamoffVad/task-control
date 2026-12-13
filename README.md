@@ -258,6 +258,8 @@ public/       значки, Service Worker уведомлений, PDF-руко�
 
 ## Публикация
 
+Готовые [руководства и инструкции по IIS](public/manual/) хранятся по версиям. Скрипты сборки также создают локальные копии с русскими именами в `docs/`. Для нового выпуска добавляйте в Git только PDF из `public/manual/` и обновлённый `docs/manual.meta.json`.
+
 **Рабочая версия — в IIS корпоративной сети**, одним файлом `deploy-iis.bat` на сервере (архив — `npm run pack:iis`):
 [docs/corporate-offline.md](docs/corporate-offline.md) — вход через Windows, SQL Server, Active Directory
 и установка без обращений наружу.

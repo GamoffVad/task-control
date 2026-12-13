@@ -88,7 +88,6 @@ try {
   // Раздел «Информация»: PDF для скачивания и сведения о сборке документации.
   const pub = path.join(root, 'public', 'manual');
   mkdirSync(pub, { recursive: true });
-  // Прежние PDF руководства убираем; PDF инструкции по IIS (его кладёт docs/build-iis-guide.mjs) остаётся.
   // Ранее выпущенные руководства сохраняются для совместимости со ссылками.
   const pdfName = `Kontrol-zadach-rukovodstvo-v${version}.pdf`;
   const previousMeta = existsSync(path.join(docs, 'manual.meta.json')) ? JSON.parse(readFileSync(path.join(docs, 'manual.meta.json'), 'utf8')) : {};

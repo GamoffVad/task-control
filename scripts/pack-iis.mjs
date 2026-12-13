@@ -48,7 +48,7 @@ writeFileSync(
     ].join(String.fromCharCode(13, 10)),
 );
 // PDF-инструкция по публикации (docs/build-iis-guide.mjs), если она собрана для этой версии.
-const guide = path.join(root, 'docs', `Контроль-задач-инструкция-IIS-v${version}.pdf`);
+const guide = path.join(root, 'public', 'manual', `Kontrol-zadach-IIS-v${version}.pdf`);
 // В архиве имя латиницей: Compress-Archive кладёт кириллические имена в кодировке консоли, и сторонние архиваторы их искажают.
 if (existsSync(guide)) copyFileSync(guide, path.join(stage, `IIS-guide-v${version}.pdf`));
 

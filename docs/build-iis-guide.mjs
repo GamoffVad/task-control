@@ -1,6 +1,6 @@
 // PDF инструкции по публикации в IIS: docs/iis-guide.md → docs/Контроль-задач-инструкция-IIS-v<версия>.pdf
 // Оформление — как у руководства (docs/manual.html). Запуск: node docs/build-iis-guide.mjs.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -131,7 +131,7 @@ try {
   // Копия в приложение: раздел «Информация» предлагает её скачать (кнопка «Инструкция по публикации в IIS»).
   const pub = path.join(root, 'public', 'manual');
   mkdirSync(pub, { recursive: true });
-  for (const f of readdirSync(pub)) if (f.startsWith('Kontrol-zadach-IIS-')) rmSync(path.join(pub, f));
+  // Сохраняем старые версии для опубликованных ссылок.
   const name = `Kontrol-zadach-IIS-v${version}.pdf`;
   copyFileSync(out, path.join(pub, name));
   const metaFile = path.join(docs, 'manual.meta.json');
